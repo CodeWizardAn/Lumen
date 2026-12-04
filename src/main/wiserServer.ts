@@ -476,6 +476,8 @@ export interface BuddyContext {
   tutorMode?: boolean
   /** Retrieved RAG snippets from the student's uploaded study materials. */
   studySnippets?: Array<{ title: string; sourceType: string; snippet: string }>
+  /** Compact index of uploaded Study Vault materials so Wiser knows what notes exist. */
+  studyVaultIndex?: Array<{ title: string; headline?: string }>
 }
 
 export interface ServerMorningThread {

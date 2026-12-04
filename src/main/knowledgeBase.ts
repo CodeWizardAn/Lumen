@@ -13,7 +13,20 @@ export interface StudyMaterial {
   sourceUrl?: string
   text: string
   chunks: string[]
+  /** Optional embedding vectors aligned 1:1 with `chunks` for hybrid semantic RAG. */
+  chunkEmbeddings?: number[][]
   createdAt: number
+}
+
+export interface StudySearchOptions {
+  /** Boost chunks from a material actively referenced in the current thread. */
+  activeMaterialTitle?: string
+  /** Earlier conversation text used to detect active materials on follow-up questions. */
+  conversationContext?: string
+  /** Optional query embedding vector for hybrid semantic + BM25 retrieval. */
+  queryEmbedding?: number[] | null
+  /** Maximum chunks to take from any single material when multiple materials match. */
+  maxPerMaterial?: number
 }
 
 export interface StudyChunkMatch {
@@ -35,8 +48,43 @@ const STOP_WORDS = new Set([
   'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'as',
   'and', 'or', 'but', 'not', 'what', 'how', 'why', 'when', 'where',
   'which', 'who', 'this', 'that', 'these', 'those', 'can', 'could',
-  'should', 'would', 'do', 'does', 'did', 'me', 'my', 'i', 'you', 'it'
+  'should', 'would', 'do', 'does', 'did', 'me', 'my', 'i', 'you', 'it',
+  'explain', 'tell', 'give', 'about', 'using', 'please', 'help', 'understand'
 ])
+
+function stemToken(token: string): string {
+  if (token.length <= 4) return token
+  if (token.endsWith('ies') && token.length > 5) return `${token.slice(0, -3)}y`
+  if (token.endsWith('ing') && token.length > 6) return token.slice(0, -3)
+  if (token.endsWith('ed') && token.length > 5) return token.slice(0, -2)
+  if (token.endsWith('es') && token.length > 5) return token.slice(0, -2)
+  if (token.endsWith('s') && !token.endsWith('ss')) return token.slice(0, -1)
+  return token
+}
+
+export function tokenizeStudyText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9_+#]+/)
+    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t))
+    .map(stemToken)
+}
+
+export function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
+  if (a.length === 0 || a.length !== b.length) return 0
+  let dot = 0
+  let normA = 0
+  let normB = 0
+  for (let i = 0; i < a.length; i++) {
+    const va = a[i]!
+    const vb = b[i]!
+    dot += va * vb
+    normA += va * va
+    normB += vb * vb
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB)
+  return denom > 0 ? dot / denom : 0
+}
 
 export function chunkStudyText(raw: string): string[] {
   const clean = raw.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -238,51 +286,152 @@ export class KnowledgeBaseStore {
     return true
   }
 
-  /** Retrieve top matching chunks from uploaded materials for RAG grounding. */
-  search(query: string, limit = 4): StudyChunkMatch[] {
-    const terms = query
+  setChunkEmbeddings(id: string, embeddings: number[][]): void {
+    const material = this.materials.find((m) => m.id === id)
+    if (!material || embeddings.length !== material.chunks.length) return
+    material.chunkEmbeddings = embeddings
+    this.write()
+  }
+
+  /** Retrieve top matching chunks using hybrid BM25 + optional semantic vector similarity. */
+  search(query: string, limit = 4, options?: StudySearchOptions): StudyChunkMatch[] {
+    if (this.materials.length === 0) return []
+    const terms = tokenizeStudyText(query)
+    const rawPhrase = query
       .toLowerCase()
-      .split(/[^a-z0-9_+#]+/)
-      .filter((t) => t.length >= 2 && !STOP_WORDS.has(t))
-    if (terms.length === 0) {
-      const newest = this.list()[0]
-      if (!newest || newest.chunks.length === 0) return []
-      return [
-        {
-          materialId: newest.id,
-          materialTitle: newest.title,
-          sourceType: newest.sourceType,
-          sourceUrl: newest.sourceUrl,
-          snippet: newest.chunks[0]!,
-          score: 0.5
-        }
-      ]
+      .replace(/[^a-z0-9_+#\s]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+
+    const activeTitleLower = options?.activeMaterialTitle?.toLowerCase().trim() || ''
+    const convLower = options?.conversationContext?.toLowerCase() || ''
+    const isMaterialPinned = (m: StudyMaterial): boolean => {
+      const titleLower = m.title.toLowerCase()
+      if (activeTitleLower && (titleLower.includes(activeTitleLower) || activeTitleLower.includes(titleLower))) return true
+      if (convLower && titleLower.length >= 4 && convLower.includes(titleLower)) return true
+      return false
     }
 
-    const matches: StudyChunkMatch[] = []
+    if (terms.length === 0 && !options?.queryEmbedding) {
+      const pinned = this.materials.find(isMaterialPinned) ?? this.list()[0]
+      if (!pinned || pinned.chunks.length === 0) return []
+      return pinned.chunks.slice(0, Math.min(2, limit)).map((snippet, idx) => ({
+        materialId: pinned.id,
+        materialTitle: pinned.title,
+        sourceType: pinned.sourceType,
+        sourceUrl: pinned.sourceUrl,
+        snippet,
+        score: 0.6 - idx * 0.05
+      }))
+    }
+
+    // Flatten chunks and build corpus DF / avgdl for BM25
+    const docs: Array<{ material: StudyMaterial; chunkIndex: number; chunk: string; tokens: string[]; tf: Map<string, number> }> = []
+    const df = new Map<string, number>()
+    let totalTokens = 0
+
     for (const material of this.materials) {
-      const titleLower = material.title.toLowerCase()
-      const titleBonus = terms.reduce((acc, term) => acc + (titleLower.includes(term) ? 1.5 : 0), 0)
-      for (const chunk of material.chunks) {
-        const lower = chunk.toLowerCase()
-        let score = titleBonus
-        for (const term of terms) {
-          if (lower.includes(term)) score += 2
+      for (let chunkIndex = 0; chunkIndex < material.chunks.length; chunkIndex++) {
+        const chunk = material.chunks[chunkIndex]!
+        const tokens = tokenizeStudyText(chunk)
+        totalTokens += tokens.length
+        const tf = new Map<string, number>()
+        const seen = new Set<string>()
+        for (const tok of tokens) {
+          tf.set(tok, (tf.get(tok) ?? 0) + 1)
+          if (!seen.has(tok)) {
+            seen.add(tok)
+            df.set(tok, (df.get(tok) ?? 0) + 1)
+          }
         }
-        if (score > 0) {
-          matches.push({
-            materialId: material.id,
-            materialTitle: material.title,
-            sourceType: material.sourceType,
-            sourceUrl: material.sourceUrl,
-            snippet: chunk,
-            score
-          })
-        }
+        docs.push({ material, chunkIndex, chunk, tokens, tf })
       }
     }
 
-    return matches.sort((a, b) => b.score - a.score).slice(0, limit)
+    if (docs.length === 0) return []
+    const N = docs.length
+    const avgdl = totalTokens / N || 1
+    const k1 = 1.5
+    const b = 0.75
+    const uniqueQueryTerms = [...new Set(terms)]
+
+    interface ScoredDoc {
+      material: StudyMaterial
+      chunk: string
+      bm25: number
+      semantic: number
+      pinned: boolean
+      score: number
+    }
+
+    const scored: ScoredDoc[] = []
+    let maxBm25 = 0
+
+    for (const doc of docs) {
+      let bm25 = 0
+      const dl = doc.tokens.length || 1
+      for (const qTerm of uniqueQueryTerms) {
+        const freq = doc.tf.get(qTerm) ?? 0
+        if (freq === 0) continue
+        const docFreq = df.get(qTerm) ?? 0
+        const idf = Math.log((N - docFreq + 0.5) / (docFreq + 0.5) + 1)
+        const tfNorm = (freq * (k1 + 1)) / (freq + k1 * (1 - b + b * (dl / avgdl)))
+        bm25 += idf * tfNorm
+      }
+
+      // Exact phrase & title/headline boosts
+      const chunkLower = doc.chunk.toLowerCase()
+      if (uniqueQueryTerms.length >= 2 && rawPhrase.length >= 5 && chunkLower.includes(rawPhrase)) {
+        bm25 += 2.5
+      }
+      const titleTokens = new Set(tokenizeStudyText(`${doc.material.title} ${doc.material.headline ?? ''}`))
+      const titleHits = uniqueQueryTerms.filter((t) => titleTokens.has(t)).length
+      if (titleHits > 0 && uniqueQueryTerms.length > 0) {
+        bm25 += 1.2 * (titleHits / uniqueQueryTerms.length)
+      }
+
+      if (bm25 > maxBm25) maxBm25 = bm25
+
+      const chunkVec = doc.material.chunkEmbeddings?.[doc.chunkIndex]
+      const semantic = options?.queryEmbedding && chunkVec ? cosineSimilarity(options.queryEmbedding, chunkVec) : 0
+      const pinned = isMaterialPinned(doc.material)
+
+      if (bm25 > 0 || semantic >= 0.42 || pinned) {
+        scored.push({ material: doc.material, chunk: doc.chunk, bm25, semantic, pinned, score: 0 })
+      }
+    }
+
+    const hasSemantic = Boolean(options?.queryEmbedding)
+    for (const item of scored) {
+      const normBm25 = maxBm25 > 0 ? item.bm25 / maxBm25 : 0
+      const base = hasSemantic ? 0.55 * Math.max(0, item.semantic) + 0.45 * normBm25 : normBm25
+      item.score = base + (item.pinned ? 0.25 : 0)
+    }
+
+    scored.sort((a, b) => b.score - a.score)
+
+    // Apply per-material diversity cap when multiple materials are relevant
+    const distinctMaterials = new Set(scored.map((s) => s.material.id)).size
+    const maxPerMaterial = options?.maxPerMaterial ?? (distinctMaterials > 1 ? Math.max(2, Math.ceil(limit / 2)) : limit)
+    const perMaterialCount = new Map<string, number>()
+    const results: StudyChunkMatch[] = []
+
+    for (const item of scored) {
+      if (results.length >= limit) break
+      const count = perMaterialCount.get(item.material.id) ?? 0
+      if (count >= maxPerMaterial) continue
+      perMaterialCount.set(item.material.id, count + 1)
+      results.push({
+        materialId: item.material.id,
+        materialTitle: item.material.title,
+        sourceType: item.material.sourceType,
+        sourceUrl: item.material.sourceUrl,
+        snippet: item.chunk,
+        score: Number(item.score.toFixed(4))
+      })
+    }
+
+    return results
   }
 
   onChange(listener: () => void): () => void {

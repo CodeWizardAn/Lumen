@@ -522,6 +522,71 @@ function startWiser(): void {
       return { heading: deriveStudyHeading(text, title), headline: cleanStudyPreview(text) }
     }
   }
+  const studyQueryEmbedCache = new Map<string, number[]>()
+  const fetchStudyEmbeddings = async (texts: string[], timeoutMs = 6_000): Promise<number[][] | null> => {
+    if (texts.length === 0) return []
+    try {
+      const res = await net.fetch(`${getWiserServerUrl()}/v1/study/embed`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ texts })
+      })
+      if (!res.ok) return null
+      const data = (await res.json().catch(() => null)) as { embeddings?: number[][] | null } | null
+      return Array.isArray(data?.embeddings) ? data.embeddings : null
+    } catch {
+      return null
+    }
+  }
+  const embedStudyMaterialInBackground = (material: StudyMaterial): void => {
+    if (material.chunks.length === 0) return
+    void (async () => {
+      const vectors: number[][] = []
+      for (let i = 0; i < material.chunks.length; i += 48) {
+        const batch = material.chunks.slice(i, i + 48)
+        const embedded = await fetchStudyEmbeddings(batch, 10_000)
+        if (!embedded || embedded.length !== batch.length) return
+        vectors.push(...embedded)
+      }
+      knowledgeBase.setChunkEmbeddings(material.id, vectors)
+      log(`study RAG: indexed ${vectors.length} semantic chunk vectors for "${material.title}"`)
+    })()
+  }
+  const retrieveStudySnippets = async (
+    query: string,
+    options?: { limit?: number; activeMaterialTitle?: string; conversationContext?: string }
+  ): Promise<Array<{ title: string; sourceType: string; snippet: string }>> => {
+    const materials = knowledgeBase.list()
+    if (materials.length === 0) return []
+    const hasVectors = materials.some((m) => Array.isArray(m.chunkEmbeddings) && m.chunkEmbeddings.length > 0)
+    let queryEmbedding: number[] | null = null
+    if (hasVectors && query.trim()) {
+      const cacheKey = query.trim().toLowerCase()
+      const cached = studyQueryEmbedCache.get(cacheKey)
+      if (cached) {
+        queryEmbedding = cached
+      } else {
+        const vecs = await fetchStudyEmbeddings([query], 1_200)
+        if (vecs?.[0]?.length) {
+          queryEmbedding = vecs[0]
+          if (studyQueryEmbedCache.size >= 100) studyQueryEmbedCache.clear()
+          studyQueryEmbedCache.set(cacheKey, queryEmbedding)
+        }
+      }
+    }
+    const matches = knowledgeBase.search(query, options?.limit ?? 5, {
+      activeMaterialTitle: options?.activeMaterialTitle,
+      conversationContext: options?.conversationContext,
+      queryEmbedding
+    })
+    return matches.map((m) => ({ title: m.materialTitle, sourceType: m.sourceType, snippet: m.snippet }))
+  }
+  const studyVaultIndexSummary = (): Array<{ title: string; headline?: string }> =>
+    knowledgeBase
+      .list()
+      .slice(0, 12)
+      .map((m) => ({ title: m.title, ...(m.headline ? { headline: m.headline } : {}) }))
   /** Their past conversations, newest first, while they let Wiser remember them: none otherwise. */
   const rememberedConversations = (): ReturnType<typeof conversationsOf> =>
     readConversationMemoryPreference() === 'on' ? conversationsOf(activityLog.list()).slice(0, MAX_REMEMBERED_CONVERSATIONS) : []
@@ -1204,6 +1269,7 @@ function startWiser(): void {
     const anchorTaken = captureAnchor()
     watchFrontApp()
     const { name, use, memories } = readProfile()
+    const studyVaultIndex = studyVaultIndexSummary()
     const buddyContext = {
       buddy: readBuddyPreference(),
       name,
@@ -1214,7 +1280,8 @@ function startWiser(): void {
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
       ...walkthroughForQuestion(),
-      ...tutorModeForQuestion()
+      ...tutorModeForQuestion(),
+      ...(studyVaultIndex.length ? { studyVaultIndex } : {})
     }
     // The next step needs the screenshot and its map, not the window's text, tabs and other windows, which are the
     // slowest part to read and the one the server would wait on. "Do it for me" gets them all: it acts on the window.
@@ -2391,8 +2458,14 @@ function startWiser(): void {
     if (threadId && thread.length === 0) return { ok: false, message: 'That conversation is no longer in your history.' }
     const lastCard = [...thread].reverse().flatMap((entry) => [...(entry.cards ?? [])].reverse())[0] ?? null
     const { name, use, memories } = readProfile()
-    const studyMatches = knowledgeBase.search(text, 4)
-    const studySnippets = studyMatches.map((m) => ({ title: m.materialTitle, sourceType: m.sourceType, snippet: m.snippet }))
+    const threadTurnsText = thread.map((entry) => entry.heard).join('\n')
+    const pinnedMatch = /using my study material "([^"]+)"/i.exec(`${threadTurnsText}\n${text}`)
+    const studySnippets = await retrieveStudySnippets(text, {
+      limit: 5,
+      ...(pinnedMatch?.[1] ? { activeMaterialTitle: pinnedMatch[1] } : {}),
+      ...(threadTurnsText ? { conversationContext: threadTurnsText } : {})
+    })
+    const studyVaultIndex = studySnippets.length ? [] : studyVaultIndexSummary()
     const buddy = {
       buddy: readBuddyPreference(),
       name,
@@ -2403,7 +2476,8 @@ function startWiser(): void {
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
       ...tutorModeForQuestion(),
-      ...(studySnippets.length ? { studySnippets } : {})
+      ...(studySnippets.length ? { studySnippets } : {}),
+      ...(studyVaultIndex.length ? { studyVaultIndex } : {})
     }
     hubChat.isWaiting = true
     screenMarksChannel.open()
@@ -2556,6 +2630,7 @@ function startWiser(): void {
           const meta = ocrHeadline ? { heading: ocrHeading || title, headline: ocrHeadline } : await fetchStudyHeadline(text, title)
           const saved = knowledgeBase.add({ title: meta.heading, headline: meta.headline, sourceType, text })
           if (!saved) return { ok: false, error: 'File had no readable text.' }
+          embedStudyMaterialInBackground(saved)
           log(`study material added (${sourceType}, ${saved.chunks.length} chunks): ${saved.title}`)
           return { ok: true, material: summarizeStudyMaterial(saved) }
         } catch (error) {
@@ -2589,6 +2664,7 @@ function startWiser(): void {
             sourceUrl: body.url || url
           })
           if (!saved) return { ok: false, error: 'No readable text found at that URL.' }
+          embedStudyMaterialInBackground(saved)
           log(`study URL added (${saved.sourceType}, ${saved.chunks.length} chunks): ${saved.title}`)
           return { ok: true, material: summarizeStudyMaterial(saved) }
         } catch (error) {
@@ -2764,6 +2840,7 @@ function startWiser(): void {
     const { name, use, memories } = readProfile()
     // A walkthrough going on comes with the question ("what now?", "I can't find it", "just do it").
     walkthrough.onQuestion()
+    const studyVaultIndex = studyVaultIndexSummary()
     const buddyContext = {
       buddy: readBuddyPreference(),
       name,
@@ -2774,7 +2851,8 @@ function startWiser(): void {
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
       ...walkthroughForQuestion(),
-      ...tutorModeForQuestion()
+      ...tutorModeForQuestion(),
+      ...(studyVaultIndex.length ? { studyVaultIndex } : {})
     }
     // Which app this belongs to, read now, before they can switch away.
     const anchorTaken = captureAnchor()
@@ -2894,6 +2972,8 @@ function startWiser(): void {
     humanTypist.cancel()
     screenActions.cancel()
     const { name, use, memories } = readProfile()
+    const studySnippets = await retrieveStudySnippets(question, { limit: 4 })
+    const studyVaultIndex = studySnippets.length ? [] : studyVaultIndexSummary()
     const screenshotPendingMarked = markScreenshotPending(
       wiserDeviceId,
       readVoicePreference(),
@@ -2907,7 +2987,9 @@ function startWiser(): void {
         dictations: dictationsForQuestion(),
         ...conversationCountForQuestion(),
         ...walkthroughForQuestion(),
-        ...tutorModeForQuestion()
+        ...tutorModeForQuestion(),
+        ...(studySnippets.length ? { studySnippets } : {}),
+        ...(studyVaultIndex.length ? { studyVaultIndex } : {})
       },
       CAPTURE_PARTS
     ).catch(

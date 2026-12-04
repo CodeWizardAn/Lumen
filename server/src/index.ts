@@ -44,7 +44,7 @@ import { chainSpokenTextFilters, MathDollarFilter, type SpokenTextFilter, TypedT
 import { ScreenStore, type ActionOutcome, type StoredImage, type StoredScreenMap, type StoredScreenshot, type WindowContext } from './screenStore'
 import { boxOfItem, nameOfItem, parseScreenMapUpload, SCREEN_MAP_INTRO, SCREEN_MAP_LOOK_AGAIN_WAIT_MS, SCREEN_MAP_WAIT_MS } from './screenMap'
 import { buddyContextPrompt, memoryNote, NAME_RESTS_FOR_ANSWERS, parseBuddyContext, parseConversationIndex, parseScrapIndex, savesForLookingThrough } from './buddyContext'
-import { handleStudyIngestUrl, handleStudyOcr, handleStudySummarize } from './studyIngest'
+import { handleStudyEmbed, handleStudyIngestUrl, handleStudyOcr, handleStudySummarize } from './studyIngest'
 import { UsageLimiter } from './usageLimiter'
 import { Billing } from './billing'
 import { TokenLedger } from './tokenLedger'
@@ -292,6 +292,9 @@ export default {
       const models = await availableModels(env, callableModels(modelsToTry(env.VISION_MODEL, env.VISION_FALLBACK_MODEL), env))
       const endpoint = models[0] ? visionEndpoint(models[0], env) : null
       return handleStudySummarize(request, endpoint)
+    }
+    if (request.method === 'POST' && url.pathname === '/v1/study/embed') {
+      return handleStudyEmbed(request, env.VISION_BASE_URL, env.VISION_API_KEY)
     }
 
     // Everything below is for the operator (evaluations, diagnostics), never the app.

@@ -47,6 +47,8 @@ export interface BuddyContext {
   tutorMode?: true
   /** Retrieved RAG chunks from the student's Study Vault (PDFs, slides, notes, webpages, transcripts). */
   studySnippets?: Array<{ title: string; sourceType: string; snippet: string }>
+  /** Compact index of uploaded Study Vault materials so Wiser knows what notes exist. */
+  studyVaultIndex?: Array<{ title: string; headline?: string }>
 }
 
 /** How a walkthrough's step ended, as the app saw it. */
@@ -395,8 +397,13 @@ export function buddyContextPrompt(context: BuddyContext, now: number, recentAns
   if (context.walkthrough) lines.push(walkthroughPrompt(context.walkthrough))
   if (context.studySnippets?.length) {
     lines.push(
-      'Relevant excerpts from their uploaded Study Vault (cite the source title when using these facts):',
-      ...context.studySnippets.map((item) => `- [${item.title} (${item.sourceType})]: ${item.snippet}`)
+      'Relevant excerpts from their uploaded Study Vault (ground your answer in these notes when applicable and cite the source title naturally):',
+      ...context.studySnippets.map((item, idx) => `[${idx + 1}] "${item.title}": ${item.snippet}`)
+    )
+  } else if (context.studyVaultIndex?.length) {
+    lines.push(
+      'Materials available in their Study Vault:',
+      ...context.studyVaultIndex.map((m) => `- "${m.title}"${m.headline ? ` — ${m.headline}` : ''}`)
     )
   }
   if (context.tutorMode) {

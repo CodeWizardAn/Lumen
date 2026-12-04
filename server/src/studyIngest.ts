@@ -273,3 +273,61 @@ export async function handleStudyIngestUrl(request: Request): Promise<Response> 
   }
 }
 
+const EMBED_MODELS = ['text-embedding-004', 'gemini-embedding-001'] as const
+
+/**
+ * Generates dense vector embeddings for Study Vault chunks and queries via an OpenAI-compatible
+ * `/embeddings` endpoint. Returns `{ embeddings: null }` gracefully when unavailable so clients
+ * can fall back to local BM25 ranking without errors.
+ */
+export async function handleStudyEmbed(
+  request: Request,
+  baseUrl: string | undefined,
+  apiKey: string | undefined
+): Promise<Response> {
+  if (!baseUrl || !apiKey) {
+    return Response.json({ embeddings: null }, { status: 200 })
+  }
+  const body = (await request.json().catch(() => null)) as { texts?: unknown } | null
+  const rawTexts = Array.isArray(body?.texts) ? body.texts : []
+  const texts = rawTexts
+    .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    .slice(0, 64)
+    .map((t) => t.trim().slice(0, 2_000))
+  if (texts.length === 0) {
+    return Response.json({ embeddings: [] }, { status: 200 })
+  }
+
+  const embedUrl = `${baseUrl.replace(/\/+$/, '')}/embeddings`
+  for (const model of EMBED_MODELS) {
+    try {
+      const response = await fetch(embedUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(8_000),
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ model, input: texts })
+      })
+      if (response.status === 404) continue
+      if (!response.ok) return Response.json({ embeddings: null }, { status: 200 })
+      const payload = (await response.json().catch(() => null)) as {
+        data?: Array<{ index?: number; embedding?: unknown }>
+      } | null
+      const items = Array.isArray(payload?.data) ? payload.data : []
+      if (items.length !== texts.length) return Response.json({ embeddings: null }, { status: 200 })
+      const ordered = [...items].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      const vectors = ordered.map((item) =>
+        Array.isArray(item.embedding) ? item.embedding.filter((n): n is number => typeof n === 'number') : []
+      )
+      if (vectors.some((v) => v.length === 0)) return Response.json({ embeddings: null }, { status: 200 })
+      return Response.json({ embeddings: vectors, model }, { status: 200 })
+    } catch {
+      return Response.json({ embeddings: null }, { status: 200 })
+    }
+  }
+  return Response.json({ embeddings: null }, { status: 200 })
+}
+
+
