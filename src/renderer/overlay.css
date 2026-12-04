@@ -514,6 +514,8 @@ body.is-away .screen-marks {
   top: 46px;
   left: 50%;
   translate: -50% 0;
+  z-index: 30;
+  pointer-events: auto;
   padding: 4px 13px;
   border: 0;
   background: color-mix(in srgb, var(--mark-color) 14%, #1c1c1e);

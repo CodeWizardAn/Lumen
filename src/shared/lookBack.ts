@@ -110,6 +110,19 @@ export function lookBack(
 
   const conversations = scored.filter(({ item }) => item.kind === 'conversation').slice(0, MAX_LOOK_BACK_CONVERSATIONS).map(({ item }) => item.conversation!)
   const dictations = scored.filter(({ item }) => item.kind === 'dictation').slice(0, MAX_LOOK_BACK_DICTATIONS).map(({ item }) => item.dictation!)
+  if (!conversations.length && include.conversations) {
+    const asksAboutPast = /\b(what|which|repeat|tell|show)\b.*\b(question|ask|asked|previous|earlier|before|last time)\b|\b(last|previous|earlier)\s+(question|ask|prompt)\b/i.test(
+      question
+    )
+    if (asksAboutPast) {
+      const recent = items
+        .filter((item) => item.kind === 'conversation')
+        .sort((a, b) => b.at - a.at)
+        .slice(0, MAX_LOOK_BACK_CONVERSATIONS)
+        .map((item) => item.conversation!)
+      if (recent.length) return { conversations: recent, dictations }
+    }
+  }
   return conversations.length || dictations.length ? { conversations, dictations } : null
 }
 

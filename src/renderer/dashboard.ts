@@ -3150,5 +3150,6 @@ bridge.onStudyChanged(() => {
 
 bridge.onOpenSettings(() => openSettingsModal('general'))
 bridge.onOpenScrapbook(() => scrapbookButton.click())
+bridge.onOpenStudy(() => studyButton.click())
 
 void load()

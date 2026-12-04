@@ -529,6 +529,7 @@ export const DASHBOARD_OPEN_SETUP_CHANNEL = 'dashboard:open-setup'
 export const DASHBOARD_OPEN_SETTINGS_CHANNEL = 'dashboard:open-settings'
 /** Main → Hub: show the Scrapbook (the menu bar's Open Scrapbook). */
 export const DASHBOARD_OPEN_SCRAPBOOK_CHANNEL = 'dashboard:open-scrapbook'
+export const DASHBOARD_OPEN_STUDY_CHANNEL = 'dashboard:open-study'
 /** Hub window ↔ main: Wiser's second-brain Scraps pinboard & Daily Thread. */
 export const DASHBOARD_SCRAPS_LIST_CHANNEL = 'dashboard:scraps-list'
 export const DASHBOARD_SCRAPS_ADD_CHANNEL = 'dashboard:scraps-add'
@@ -718,6 +719,7 @@ export interface WiserDashboardBridge {
   openSetup(): void
   onOpenSettings(listener: () => void): () => void
   onOpenScrapbook(listener: () => void): () => void
+  onOpenStudy(listener: () => void): () => void
 }
 
 /** Onboarding window → main (invoke): current setup state, polled every second. */

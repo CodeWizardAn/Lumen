@@ -9,6 +9,7 @@ import {
   DASHBOARD_LIST_CHANNEL,
   DASHBOARD_OPEN_SETTINGS_CHANNEL,
   DASHBOARD_OPEN_SCRAPBOOK_CHANNEL,
+  DASHBOARD_OPEN_STUDY_CHANNEL,
   DASHBOARD_OPEN_SETUP_CHANNEL,
   DASHBOARD_OPEN_TOUR_CHANNEL,
   DASHBOARD_REMOVE_CHANNEL,
@@ -303,6 +304,11 @@ export class DashboardWindow {
   /** The Hub, on the Scrapbook. */
   showScrapbook(): void {
     this.open(DASHBOARD_OPEN_SCRAPBOOK_CHANNEL)
+  }
+
+  /** The Hub, on the Study Vault. */
+  showStudyVault(): void {
+    this.open(DASHBOARD_OPEN_STUDY_CHANNEL)
   }
 
   /** `page`: the channel that tells the Hub where to go once it shows, or null to leave it where it was. */

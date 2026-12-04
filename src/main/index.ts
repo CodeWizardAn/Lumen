@@ -662,6 +662,15 @@ function startWiser(): void {
   /** How many past conversations Wiser can look through, with each question: nothing while they don't let it remember them. */
   const conversationCountForQuestion = (): { conversationCount?: number } =>
     readConversationMemoryPreference() === 'on' ? { conversationCount: rememberedConversations().length } : {}
+  const recentQuestionsForQuestion = (): { recentQuestions?: Array<{ at: number; question: string }> } => {
+    if (readConversationMemoryPreference() !== 'on' || !activityLog.isKeeping()) return {}
+    const recent = activityLog
+      .list()
+      .filter((entry) => entry.kind === 'ask' && typeof entry.heard === 'string' && entry.heard.trim().length > 0)
+      .slice(0, 5)
+      .map((entry) => ({ at: entry.at, question: entry.heard!.trim().slice(0, 140) }))
+    return recent.length ? { recentQuestions: recent } : {}
+  }
   const dictationsForQuestion = (): DictationExcerpt[] =>
     readDictationMemoryPreference() === 'on' && activityLog.isKeeping() ? dictationExcerpts(activityLog.list(), Date.now(), (text) => maskSecrets(text).text) : []
   const tutorModeForQuestion = (): { tutorMode?: true } => (readTutorModePreference() === 'on' ? { tutorMode: true } : {})
@@ -722,7 +731,12 @@ function startWiser(): void {
     if ('error' in answer) {
       const failed = answer.error.code === 'free_limit' ? "Today's free questions were used up" : answer.error.code === 'rate_limited' ? "This hour's limit was reached" : "Couldn't get an answer"
       activityLog.finishAsk({ heard: event.typedText, failed })
-    } else activityLog.finishAsk({ heard: answer.question || event.typedText, said: answer.answer, continues: answer.continues === true })
+    } else {
+      activityLog.finishAsk({ heard: answer.question || event.typedText, said: answer.answer, continues: answer.continues === true })
+      if (event.via === 'voice' && answer.question) {
+        handleLocalQuickCommand(answer.question)
+      }
+    }
   })
   let cardsShown = 0
   /** The newest card, for follow-ups typed in silent mode ("explain step 2"). */
@@ -1279,6 +1293,7 @@ function startWiser(): void {
       scrapCount: scrapStore.count(),
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
+      ...recentQuestionsForQuestion(),
       ...walkthroughForQuestion(),
       ...tutorModeForQuestion(),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
@@ -2451,9 +2466,39 @@ function startWiser(): void {
    * A message typed in the Hub's chat: answered by the server with the conversation it carries on (from the history on
    * this Mac), and written into that conversation, cards and all, where the Hub shows it. No screen is looked at.
    */
+  const handleLocalQuickCommand = (rawText: string): string | null => {
+    const clean = rawText.trim().replace(/[.!?]+$/, '')
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:study\s+)?vault$/i.test(clean)) {
+      dashboardWindow.showStudyVault()
+      return 'Opened Study Vault.'
+    }
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?scrapbook$/i.test(clean)) {
+      dashboardWindow.showScrapbook()
+      return 'Opened Scrapbook.'
+    }
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:wiser\s+)?(?:hub|history)$/i.test(clean)) {
+      dashboardWindow.show(false)
+      return 'Opened Wiser Hub.'
+    }
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?settings$/i.test(clean)) {
+      dashboardWindow.show(true)
+      return 'Opened Settings.'
+    }
+    if (/^(?:please\s+)?(?:clear|remove|hide)(?:\s+all)?(?:\s+the)?\s+(?:screen\s+)?marks$/i.test(clean)) {
+      overlayWindowManager.clearScreenMarks()
+      return 'Cleared screen marks.'
+    }
+    return null
+  }
   const chatInHub = async (threadId: string | null, text: string): Promise<HubChatResult> => {
     if (!activityLog.isKeeping()) return { ok: false, message: 'Turn on "Keep history" in Settings to chat here.' }
     if (hubChat.isWaiting) return { ok: false, message: 'Wiser is still answering your last message.' }
+    const quickReply = handleLocalQuickCommand(text)
+    if (quickReply) {
+      activityLog.beginAsk('typed', threadId ? { thread: threadId } : {})
+      const entryId = activityLog.finishAsk({ heard: text, said: quickReply })
+      return { ok: true, threadId: threadId ?? entryId }
+    }
     const thread = threadId ? activityLog.list().filter((entry) => entry.kind === 'ask' && threadOf(entry) === threadId).sort((a, b) => a.at - b.at) : []
     if (threadId && thread.length === 0) return { ok: false, message: 'That conversation is no longer in your history.' }
     const lastCard = [...thread].reverse().flatMap((entry) => [...(entry.cards ?? [])].reverse())[0] ?? null
@@ -2475,6 +2520,7 @@ function startWiser(): void {
       scrapCount: scrapStore.count(),
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
+      ...recentQuestionsForQuestion(),
       ...tutorModeForQuestion(),
       ...(studySnippets.length ? { studySnippets } : {}),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
@@ -2850,6 +2896,7 @@ function startWiser(): void {
       scrapCount: scrapStore.count(),
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
+      ...recentQuestionsForQuestion(),
       ...walkthroughForQuestion(),
       ...tutorModeForQuestion(),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
@@ -2945,6 +2992,15 @@ function startWiser(): void {
 
   const askTyped = async (question: string, plan?: { title: string; steps: string[] }): Promise<void> => {
     log(plan ? 'plan: started' : `typed question (${question.length} characters)`)
+    if (!plan) {
+      const quickReply = handleLocalQuickCommand(question)
+      if (quickReply) {
+        if (hideErrorTimer) clearTimeout(hideErrorTimer)
+        overlayWindowManager.showContent({ kind: 'buddy', tone: 'ready', caption: quickReply })
+        hideErrorTimer = setTimeout(() => overlayWindowManager.showContent({ kind: 'idle' }), 3_000)
+        return
+      }
+    }
     const planRunId = runningPlan?.runId
     // Hand the keyboard back to the app they were in, so typing and shortcuts land there. A plan starts in the app in front now.
     const anchorTaken = plan ? captureAnchor() : pillAnchor
@@ -2986,6 +3042,7 @@ function startWiser(): void {
         scrapCount: scrapStore.count(),
         dictations: dictationsForQuestion(),
         ...conversationCountForQuestion(),
+        ...recentQuestionsForQuestion(),
         ...walkthroughForQuestion(),
         ...tutorModeForQuestion(),
         ...(studySnippets.length ? { studySnippets } : {}),

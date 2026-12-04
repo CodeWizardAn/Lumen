@@ -413,7 +413,8 @@ const bridge: WiserDashboardBridge = {
     settingsListeners.add(listener)
     return () => void settingsListeners.delete(listener)
   },
-  onOpenScrapbook: () => () => undefined
+  onOpenScrapbook: () => () => undefined,
+  onOpenStudy: () => () => undefined
 }
 ;(window as unknown as { wiserDashboard: WiserDashboardBridge }).wiserDashboard = bridge
 // For scripted screenshots: add an entry or open settings as the app would.

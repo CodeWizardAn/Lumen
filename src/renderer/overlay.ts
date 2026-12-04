@@ -537,8 +537,9 @@ window.wiser.onMotionPreference(setMotionPreference)
 window.wiser.onScreenSeen(showScreenSeen)
 window.wiser.onOverlayState(applyOverlayState)
 window.wiser.onScreenMark(handleScreenMarkEvent)
-// Their "Clear marks" button: the same as Wiser clearing them before the next answer.
+// Their "Clear marks" button (and Escape): the same as Wiser clearing them before the next answer.
 whenClearRequested(() => handleScreenMarkEvent({ kind: 'clear' }))
+window.wiser.onDismissCard(() => handleScreenMarkEvent({ kind: 'clear' }))
 window.wiser.onAnswerCard(showAnswerCard)
 // A click on a part of a 3D model on a card asks Wiser what it is; its words come back for the card's caption.
 setPartAsker(async (card, part) => {

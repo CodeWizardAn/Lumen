@@ -100,7 +100,9 @@ clearButton.textContent = 'Clear marks'
 clearButton.setAttribute('aria-label', "Clear Wiser's marks from the screen")
 clearButton.hidden = true
 clearButton.addEventListener('mouseenter', () => setPointerModeFor('clear-marks', 'interactive'))
+clearButton.addEventListener('pointerenter', () => setPointerModeFor('clear-marks', 'interactive'))
 clearButton.addEventListener('mouseleave', () => setPointerModeFor('clear-marks', clearButton.hidden ? 'pass-through' : 'watch'))
+clearButton.addEventListener('pointerleave', () => setPointerModeFor('clear-marks', clearButton.hidden ? 'pass-through' : 'watch'))
 clearButton.addEventListener('click', () => {
   onClearRequested()
   showClearButton(false)

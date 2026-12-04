@@ -8,6 +8,7 @@ import {
   DASHBOARD_LIST_CHANNEL,
   DASHBOARD_OPEN_SETTINGS_CHANNEL,
   DASHBOARD_OPEN_SCRAPBOOK_CHANNEL,
+  DASHBOARD_OPEN_STUDY_CHANNEL,
   DASHBOARD_OPEN_SETUP_CHANNEL,
   DASHBOARD_OPEN_TOUR_CHANNEL,
   DASHBOARD_REMOVE_CHANNEL,
@@ -413,6 +414,11 @@ const wiserDashboardBridge: WiserDashboardBridge = {
     const forward = (): void => listener()
     ipcRenderer.on(DASHBOARD_OPEN_SCRAPBOOK_CHANNEL, forward)
     return () => ipcRenderer.removeListener(DASHBOARD_OPEN_SCRAPBOOK_CHANNEL, forward)
+  },
+  onOpenStudy(listener) {
+    const forward = (): void => listener()
+    ipcRenderer.on(DASHBOARD_OPEN_STUDY_CHANNEL, forward)
+    return () => ipcRenderer.removeListener(DASHBOARD_OPEN_STUDY_CHANNEL, forward)
   }
 }
 

@@ -478,6 +478,8 @@ export interface BuddyContext {
   studySnippets?: Array<{ title: string; sourceType: string; snippet: string }>
   /** Compact index of uploaded Study Vault materials so Wiser knows what notes exist. */
   studyVaultIndex?: Array<{ title: string; headline?: string }>
+  /** Last few questions they asked (newest first), only when conversation memory is on. */
+  recentQuestions?: Array<{ at: number; question: string }>
 }
 
 export interface ServerMorningThread {

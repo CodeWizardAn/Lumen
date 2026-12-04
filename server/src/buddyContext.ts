@@ -49,6 +49,8 @@ export interface BuddyContext {
   studySnippets?: Array<{ title: string; sourceType: string; snippet: string }>
   /** Compact index of uploaded Study Vault materials so Wiser knows what notes exist. */
   studyVaultIndex?: Array<{ title: string; headline?: string }>
+  /** Last few questions they asked (newest first), only when conversation memory is on. */
+  recentQuestions?: Array<{ at: number; question: string }>
 }
 
 /** How a walkthrough's step ended, as the app saw it. */
@@ -387,6 +389,12 @@ export function buddyContextPrompt(context: BuddyContext, now: number, recentAns
         ? [`These are only the newest ${context.scraps.length}; they have ${olderCount} older. When they ask about something they saved or noted and it isn't here, call look_through_saves before answering.`]
         : []),
       'Never list or recap saved scraps unless they ask.'
+    )
+  }
+  if (context.recentQuestions?.length) {
+    lines.push(
+      'Questions they asked lately (newest first; use only when they ask what they asked before or earlier, never recap unasked):',
+      ...context.recentQuestions.map((item) => `- ${timeAgo(Math.max(0, now - item.at))}: "${item.question}"`)
     )
   }
   if (context.conversationCount) {
