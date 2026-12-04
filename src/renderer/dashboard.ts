@@ -103,6 +103,7 @@ let scrapsSnapshot: ScrapsSnapshot = { scraps: [], thread: null, buddy: null, us
 let studyMaterials: StudyMaterialSummary[] = []
 let studyStatus: { kind: 'info' | 'error'; text: string } | null = null
 let isStudyBusy = false
+let selectedStudyFolderDate: string | null = null
 /** `chat`: one conversation open as a chat (chatThreadId), to carry on from the Hub. */
 let hubMode: 'scraps' | 'study' | 'activity' | 'chat' = 'activity'
 let scrapFilter: 'all' | ScrapCategory = 'all'
@@ -2170,42 +2171,135 @@ function renderStudyVault(): void {
     )
     wrap.append(empty)
   } else {
-    const grid = element('div', 'study-grid')
+    // 3a. Glass Book Folders grouped by date (mode="book", variant="glass", color="#7aa7ff")
+    const folderGroups = new Map<string, StudyMaterialSummary[]>()
     for (const m of visible) {
-      const card = element('article', 'study-card')
       const dateStr = new Date(m.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-      const head = element('header', 'study-card__head')
-      head.append(text('span', 'study-card__date', dateStr))
-      if (m.sourceUrl) {
-        const link = element('button', 'scrap-card__link')
-        link.type = 'button'
-        link.textContent = linkSite(m.sourceUrl) || 'Source'
-        link.addEventListener('click', () => bridge.openReference(m.sourceUrl!))
-        head.append(link)
-      }
-      const title = text('h3', 'study-card__title', m.title)
-      const headline = text('p', 'study-card__preview', m.headline || m.preview)
-      const tools = element('footer', 'study-card__tools')
-      const askBtn = element('button', 'scrap-card__ask')
-      askBtn.type = 'button'
-      askBtn.textContent = 'Ask in Chat'
-      askBtn.addEventListener('click', () => {
-        openChat(null)
-        chatInput.value = `Using "${m.title}", `
-        fitChatInput()
-        chatInput.focus()
-      })
-      const removeBtn = iconButton('trash', 'Remove from Study Vault', () => {
-        void bridge.removeStudyMaterial(m.id).then((list) => {
-          studyMaterials = list
-          render()
-        })
-      }, true)
-      tools.append(askBtn, removeBtn)
-      card.append(head, title, headline, tools)
-      grid.append(card)
+      const list = folderGroups.get(dateStr) ?? []
+      list.push(m)
+      folderGroups.set(dateStr, list)
     }
-    wrap.append(grid)
+    if (selectedStudyFolderDate && !folderGroups.has(selectedStudyFolderDate)) {
+      selectedStudyFolderDate = null
+    }
+
+    const folderShelf = element('div', 'study-folder-shelf')
+    for (const [dateStr, groupItems] of folderGroups.entries()) {
+      const isOpen = selectedStudyFolderDate === dateStr
+      const folderBtn = element('button', `study-folder ${isOpen ? 'is-open' : ''}`)
+      folderBtn.type = 'button'
+      folderBtn.setAttribute('aria-pressed', String(isOpen))
+      folderBtn.addEventListener('click', () => {
+        selectedStudyFolderDate = isOpen ? null : dateStr
+        renderStudyVault()
+      })
+
+      const book = element('div', 'study-folder__book')
+      const backCover = element('div', 'study-folder__back')
+      const spine = element('div', 'study-folder__spine')
+      const papers = element('div', 'study-folder__papers')
+      groupItems.slice(0, 3).forEach((item, idx) => {
+        const sheet = element('div', `study-folder__paper study-folder__paper--${idx}`)
+        sheet.append(text('span', 'study-folder__paper-title', item.title))
+        papers.append(sheet)
+      })
+      const frontCover = element('div', 'study-folder__front')
+      frontCover.append(
+        text('span', 'study-folder__count', `${groupItems.length} ${groupItems.length === 1 ? 'note' : 'notes'}`),
+        text('span', 'study-folder__badge', 'Vault')
+      )
+      book.append(backCover, spine, papers, frontCover)
+
+      const labelWrap = element('div', 'study-folder__meta')
+      labelWrap.append(text('span', 'study-folder__label', dateStr))
+      folderBtn.append(book, labelWrap)
+      folderShelf.append(folderBtn)
+    }
+    wrap.append(folderShelf)
+
+    // 3b. Expanded folder drawer: clean, non-overlapping draggable cards when a folder is clicked
+    const activeItems = selectedStudyFolderDate ? folderGroups.get(selectedStudyFolderDate) : null
+    if (activeItems && selectedStudyFolderDate) {
+      const panel = element('section', 'study-folder-panel')
+      const panelHead = element('div', 'study-folder-panel__head')
+      panelHead.append(
+        text('h3', 'study-folder-panel__title', `${selectedStudyFolderDate} · ${activeItems.length} ${activeItems.length === 1 ? 'file' : 'files'}`),
+        text('span', 'study-folder-panel__hint', 'Drag a file into the drop bar below or click Ask in Chat')
+      )
+
+      const grid = element('div', 'study-grid')
+      for (const m of activeItems) {
+        const card = element('article', 'study-card')
+        card.draggable = true
+        card.addEventListener('dragstart', (e) => {
+          card.classList.add('is-dragging')
+          e.dataTransfer?.setData('application/x-wiser-study', JSON.stringify({ id: m.id, title: m.title }))
+          e.dataTransfer?.setData('text/plain', `${m.title}\n\n${m.headline || m.preview}`)
+        })
+        card.addEventListener('dragend', () => card.classList.remove('is-dragging'))
+
+        const head = element('header', 'study-card__head')
+        head.append(text('span', 'study-card__date', selectedStudyFolderDate))
+        if (m.sourceUrl) {
+          const link = element('button', 'scrap-card__link')
+          link.type = 'button'
+          link.textContent = linkSite(m.sourceUrl) || 'Source'
+          link.addEventListener('click', () => bridge.openReference(m.sourceUrl!))
+          head.append(link)
+        }
+        const title = text('h3', 'study-card__title', m.title)
+        const headline = text('p', 'study-card__preview', m.headline || m.preview)
+        const tools = element('footer', 'study-card__tools')
+        const askBtn = element('button', 'scrap-card__ask')
+        askBtn.type = 'button'
+        askBtn.textContent = 'Ask in Chat'
+        askBtn.addEventListener('click', () => {
+          openChat(null)
+          chatInput.value = `Using "${m.title}", `
+          fitChatInput()
+          chatInput.focus()
+        })
+        const removeBtn = iconButton('trash', 'Remove from Study Vault', () => {
+          void bridge.removeStudyMaterial(m.id).then((list) => {
+            studyMaterials = list
+            render()
+          })
+        }, true)
+        tools.append(askBtn, removeBtn)
+        card.append(head, title, headline, tools)
+        grid.append(card)
+      }
+
+      const dropAskZone = element('div', 'study-drop-ask')
+      dropAskZone.textContent = 'Drop a file here to open it in Chat'
+      dropAskZone.addEventListener('dragover', (e) => {
+        if (e.dataTransfer?.types.includes('application/x-wiser-study')) {
+          e.preventDefault()
+          dropAskZone.classList.add('is-dragover')
+        }
+      })
+      dropAskZone.addEventListener('dragleave', () => dropAskZone.classList.remove('is-dragover'))
+      dropAskZone.addEventListener('drop', (e) => {
+        e.preventDefault()
+        dropAskZone.classList.remove('is-dragover')
+        const raw = e.dataTransfer?.getData('application/x-wiser-study')
+        if (!raw) return
+        try {
+          const parsed = JSON.parse(raw) as { title?: string }
+          if (parsed.title) {
+            openChat(null)
+            chatInput.value = `Using "${parsed.title}", `
+            fitChatInput()
+            chatInput.focus()
+          }
+        } catch {
+          // ignore malformed drag payload
+        }
+      })
+
+      panel.append(panelHead, grid, dropAskZone)
+      wrap.append(panel)
+    }
   }
 
   listElement.replaceChildren(wrap)
@@ -3152,4 +3246,134 @@ bridge.onOpenSettings(() => openSettingsModal('general'))
 bridge.onOpenScrapbook(() => scrapbookButton.click())
 bridge.onOpenStudy(() => studyButton.click())
 
+function initDarkDotField(): void {
+  const canvas = document.getElementById('dash-dotfield') as HTMLCanvasElement | null
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  const DOT_RADIUS = 1.5
+  const DOT_SPACING = 14
+  const CURSOR_RADIUS = 240
+  const BULGE_STRENGTH = 0.6
+  const GLOW_RADIUS = 160
+  const FROM_RGB = [82, 39, 255] as const // #5227FF
+  const TO_RGB = [255, 159, 252] as const // #FF9FFC
+
+  let width = 0
+  let height = 0
+  let dpr = 1
+  let pointerX = -9999
+  let pointerY = -9999
+  let smoothX = -9999
+  let smoothY = -9999
+  let pointerActive = false
+  let rafId: number | null = null
+
+  const isDarkActive = (): boolean => {
+    const theme = document.documentElement.dataset['theme']
+    if (theme === 'dark') return true
+    if (theme === 'light') return false
+    return matchMedia('(prefers-color-scheme: dark)').matches
+  }
+
+  const resize = (): void => {
+    dpr = Math.min(2, window.devicePixelRatio || 1)
+    width = window.innerWidth
+    height = window.innerHeight
+    canvas.width = Math.round(width * dpr)
+    canvas.height = Math.round(height * dpr)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+
+  const draw = (): void => {
+    rafId = null
+    if (!isDarkActive()) return
+
+    if (pointerActive) {
+      smoothX += (pointerX - smoothX) * 0.22
+      smoothY += (pointerY - smoothY) * 0.22
+    }
+
+    ctx.clearRect(0, 0, width, height)
+    const offsetX = (width % DOT_SPACING) / 2
+    const offsetY = (height % DOT_SPACING) / 2
+    const diagMax = width + height || 1
+
+    for (let y = offsetY; y < height; y += DOT_SPACING) {
+      for (let x = offsetX; x < width; x += DOT_SPACING) {
+        let drawX = x
+        let drawY = y
+        let radius = DOT_RADIUS
+        let alpha = 0.22
+
+        if (pointerActive) {
+          const dx = x - smoothX
+          const dy = y - smoothY
+          const dist = Math.hypot(dx, dy)
+          if (dist < CURSOR_RADIUS && dist > 0.001) {
+            const falloff = 1 - dist / CURSOR_RADIUS
+            const push = falloff * falloff * BULGE_STRENGTH * 22
+            drawX += (dx / dist) * push
+            drawY += (dy / dist) * push
+            radius += falloff * 0.9
+          }
+          if (dist < GLOW_RADIUS) {
+            const glow = 1 - dist / GLOW_RADIUS
+            alpha += glow * glow * 0.58
+          }
+        }
+
+        const t = Math.min(1, Math.max(0, (x + y) / diagMax))
+        const r = Math.round(FROM_RGB[0] + (TO_RGB[0] - FROM_RGB[0]) * t)
+        const g = Math.round(FROM_RGB[1] + (TO_RGB[1] - FROM_RGB[1]) * t)
+        const b = Math.round(FROM_RGB[2] + (TO_RGB[2] - FROM_RGB[2]) * t)
+
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`
+        ctx.beginPath()
+        ctx.arc(drawX, drawY, radius, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+
+    if (pointerActive && !isReducedMotion()) {
+      rafId = requestAnimationFrame(draw)
+    }
+  }
+
+  const scheduleDraw = (): void => {
+    if (!isDarkActive() || rafId !== null) return
+    rafId = requestAnimationFrame(draw)
+  }
+
+  window.addEventListener('resize', () => {
+    resize()
+    scheduleDraw()
+  })
+  window.addEventListener('mousemove', (e) => {
+    if (!isDarkActive()) return
+    if (!pointerActive) {
+      smoothX = e.clientX
+      smoothY = e.clientY
+    }
+    pointerX = e.clientX
+    pointerY = e.clientY
+    pointerActive = true
+    scheduleDraw()
+  })
+  window.addEventListener('mouseleave', () => {
+    pointerActive = false
+    scheduleDraw()
+  })
+  new MutationObserver(() => scheduleDraw()).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme']
+  })
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => scheduleDraw())
+
+  resize()
+  scheduleDraw()
+}
+
+initDarkDotField()
 void load()

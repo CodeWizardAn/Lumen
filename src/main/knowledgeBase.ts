@@ -465,7 +465,7 @@ export function cleanStudyPreview(raw: string): string {
     .replace(/^here is (?:the )?(?:transcription|extracted text)[^:\n]*:\s*/i, '')
     .replace(/\|[\s:-]+\|/g, ' ')
     .replace(/\|/g, ' ')
-    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/(^|\s)#{1,6}\s+/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
@@ -476,7 +476,7 @@ export function cleanStudyPreview(raw: string): string {
 
 /** Replace generic camera/WhatsApp filenames with the first meaningful heading in the content. */
 export function deriveStudyHeading(raw: string, fallbackTitle: string): string {
-  const trimmed = fallbackTitle.trim()
+  const trimmed = fallbackTitle.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
   const isGenericName = /^(whatsapp image|img[-_ ]?\d|screenshot|scan|photo|image|document)/i.test(trimmed)
   if (!isGenericName && trimmed) return trimmed
   const headingMatch = /^#{1,3}\s+([^\n]+)/m.exec(

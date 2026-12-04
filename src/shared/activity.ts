@@ -101,7 +101,9 @@ export function matchesSearch(entry: ActivityEntry, query: string): boolean {
 export type ActivityFilter = 'all' | ActivityKind
 
 export function matchesFilter(entry: ActivityEntry, filter: ActivityFilter): boolean {
-  return filter === 'all' || entry.kind === filter
+  if (filter === 'all') return true
+  if (filter === 'action') return entry.kind === 'action' || Boolean(entry.did?.length)
+  return entry.kind === filter
 }
 
 /** The conversation an entry belongs to: its first ask's id (an entry not in one is its own). */
