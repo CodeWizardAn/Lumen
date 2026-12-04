@@ -1,0 +1,167 @@
+name = "wiser-server"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+# One Durable Object per Wiser install holds that device's latest screenshot.
+# Durable Objects (not KV) because the AI must see the screenshot uploaded a
+# second ago; KV can serve stale values for up to a minute.
+[[durable_objects.bindings]]
+name = "SCREENS"
+class_name = "ScreenStore"
+
+# Call limits: one Durable Object per counter (a device, a network address, a day).
+[[durable_objects.bindings]]
+name = "USAGE"
+class_name = "UsageLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScreenStore"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["UsageLimiter"]
+
+# Wiser Pro: one Durable Object per device holds when its Pro ends and which payments counted (src/payments.ts).
+[[durable_objects.bindings]]
+name = "BILLING"
+class_name = "Billing"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Billing"]
+
+# What the models really used, in tokens: one Durable Object per UTC day (src/tokenLedger.ts), counts only.
+[[durable_objects.bindings]]
+name = "TOKENS"
+class_name = "TokenLedger"
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["TokenLedger"]
+
+[vars]
+# Which AI looks at the screenshot and answers. Change here, then `npm run deploy`.
+#   "openai-compatible": any OpenAI-style vision API (Google Gemini by default, OpenRouter, ...)
+#   "claude":            Anthropic's Claude API
+VISION_PROVIDER = "openai-compatible"
+VISION_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+# Oct 20: 3.5 Flash (full, not Lite) measured 2.7-3.7 s to first text vs 3.6-5.7 s for 3.5 Flash-Lite,
+# and it is the stronger model. Gemini 3 Flash ran out of free quota daily.
+# Oct 29: the other way round. 3.5 Flash took 11-15 s on the table case, 3.5 Flash-Lite 3.4-4 s (and passed the
+# circle, maths and physics cases bar one borderline), so Lite leads for the demo. Put "gemini-3.5-flash" back
+# here once its latency recovers (python3 eval/run.py --only job-sheet --repeat 3 --model gemini-3.5-flash).
+VISION_MODEL = "gemini-3.5-flash-lite"
+# Answers questions (reads the screenshot, speaks, calls the tools). Gemini (VISION_MODEL and its fallbacks)
+# takes over the moment Claude fails, runs out of credit, or has no key. Remove this line to go back to Gemini first.
+# Claude back in front for a while (26 Nov 2026). Comment it out again to save Anthropic credit (22 Nov: Gemini first).
+# ANSWER_MODEL = "anthropic:claude-sonnet-5-5"
+# Spoken answers need the first word fast; "minimal" keeps Gemini's thinking short.
+VISION_REASONING_EFFORT = "minimal"
+# Tried in order when a model is out of quota (429), busy (503) or failing, instead of
+# apologising. On Gemini's free tier each model has its own daily allowance.
+# "groq:<model>" runs on Groq (fast, free tier; needs the GROQ_API_KEY secret, skipped without it).
+VISION_FALLBACK_MODEL = "gemini-flash-lite-latest,groq:qwen/qwen3.8-27b,gemini-3.5-flash"
+# Pictures (show_visual) are drawn by a call of their own while Wiser talks, so they can take a stronger model
+# and a little thinking: Nov 5, Lite writing 3D parts inline made a jet engine of one cylinder and an arrow.
+# Compare: python3 eval/run.py --only visual --drawing-model gemini-3.5-flash-lite
+# Claude draws first; the Gemini models behind it take over at once if it fails, is out of
+# quota, or ANTHROPIC_API_KEY is not set (a model with no key is skipped, not called).
+# Claude is off for drawings too for now (see ANSWER_MODEL). Uncomment the first line, and remove the second, to put it back:
+# DRAWING_MODEL = "anthropic:claude-sonnet-5-5,gemini-3.5-flash,gemini-3-flash-preview,gemini-3.5-flash-lite"
+DRAWING_MODEL = "gemini-3.5-flash,gemini-3-flash-preview,gemini-3.5-flash-lite"
+# For the Gemini drawing models. Claude has its own scale and its own setting below.
+DRAWING_REASONING_EFFORT = "low"
+# Claude's effort, for answers and drawings: low, medium, high, xhigh or max. Medium for answer quality;
+# "low" gets the first word out sooner if the wait feels long.
+ANTHROPIC_REASONING_EFFORT = "low"
+CLAUDE_MODEL = "claude-opus-5-5"
+# Wiser's voice: the server voices each answer with our own ElevenLabs account
+# (secret ELEVENLABS_API_KEY) and the app plays it.
+# Eleven v4 Turbo: ElevenLabs' most natural real-time model, as fast as Flash (~0.15 s to first
+# audio) and the same price (0.5 credit/character). Falls back to Flash per sentence if the stream fails.
+ELEVENLABS_MODEL = "eleven_v4_turbo"
+# English answers: the voice picked in the app's tray menu (Chris or Serafina); this one until it says.
+# Hinglish answers: Ranbir M - Calm, Conversational (says Hindi words properly).
+ELEVENLABS_VOICE_ID = "iP95p4xoKVk53GoZ742B"
+ELEVENLABS_HINGLISH_VOICE_ID = "cjVigY5qzO86Huf0OWal"
+# Hindi and Hinglish answers go to Deepgram Flux first (needs DEEPGRAM_API_KEY): the picked voice's own Hindi voice
+# (Nikhil and Anjali are their own), or this one for a voice without one. ELEVENLABS_HINGLISH_VOICE_ID is the fallback.
+# The Hindi voices: https://developers.deepgram.com/docs/flux-tts/voices (flux-anjali-hi, flux-nikhil-hi, ...).
+DEEPGRAM_HINGLISH_VOICE = "flux-nikhil-hi"
+# Streamed: words go in as the model writes, audio comes back in chunks. "off" = one request per sentence.
+ELEVENLABS_STREAMING = "on"
+# Questions answered from a recording. Each costs speech-to-text, a model answer and card, and the voice.
+# These stop runaway spending, not people.
+QUESTIONS_PER_DEVICE_PER_HOUR = "120"
+QUESTIONS_PER_NETWORK_PER_HOUR = "300"
+QUESTIONS_PER_DAY = "3000"
+# Wiser Pro (src/payments.ts). A free device's day: this many questions (a walkthrough's steps count as one), and this
+# many diagrams and 3D models drawn. Dictation is not counted. Pro has none of these limits.
+FREE_QUESTIONS_PER_DAY = "10"
+FREE_DIAGRAMS_PER_DAY = "2"
+FREE_3D_PER_DAY = "1"
+# Looking facts up on Wikipedia before answering (src/wikipedia.ts): "off" takes the look_up tool away from the model.
+LOOK_UP = "on"
+# "off" while testing: no daily counts at all (the hourly limits above still stop runaway spending). "on" for launch.
+FREE_LIMITS = "off"
+# "off" until Pro is sold: the app shows no "Upgrade to Pro" and /pay makes no orders (a payment already made still
+# counts). "on" once the Razorpay live keys are set and the policy pages are up.
+PAYMENTS = "off"
+# Signing in with Google (src/account.ts), through Firebase Authentication. Off until the three values below are set:
+# they are the web app config Firebase shows (Project settings → Your apps → Web app), public, not secrets. Also add
+# this Worker's domain under Firebase → Authentication → Settings → Authorized domains, and turn on the Google provider.
+SIGN_IN = "off"
+# FIREBASE_API_KEY = ""
+# FIREBASE_AUTH_DOMAIN = "your-project.firebaseapp.com"
+# FIREBASE_PROJECT_ID = "your-project"
+# ₹199 in paise, for this many days of Pro per payment. The Razorpay keys are secrets:
+#   npx wrangler secret put RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET / RAZORPAY_WEBHOOK_SECRET
+PRO_PRICE_PAISE = "19900"
+PRO_DAYS = "30"
+# Dictation (hold right Option): Whisper's transcript is tidied by a fast text model (fillers,
+# self-corrections, punctuation). Tried in order; if all fail or take >2.5 s, the raw transcript is pasted.
+# Groq first: text-only cleanup is small, and Gemini's free quota is kept for answers.
+# gpt-oss-120b first: on 22 Nov 2026 Qwen 27B kept "Claude storage" in "I have stored my files in Claude storage" four
+# times out of four, with the screen's context and a rule allowing the fix; it is too small to overrule a heard name by
+# meaning. If Groq refuses the bigger model, the next one is tried, as before.
+DICTATION_CLEANUP_MODEL = "groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,gemini-3.5-flash-lite"
+# Whether a question carries on the conversation or starts another (server/src/topicJudge.ts): one word, asked beside
+# the answer. Groq first so the Gemini free allowance stays for answers; none answering keeps the conversation going.
+TOPIC_JUDGE_MODEL = "groq:openai/gpt-oss-120b,gemini-3.5-flash-lite"
+# "groq": the app cuts speech at pauses and sends each phrase to Groq Whisper ($0.04/hour, silence never sent).
+# "elevenlabs": live word-by-word (Scribe v2 Realtime): 330 credits a minute on the Starter plan, shared with Wiser's voice.
+# "deepgram": live word-by-word on Deepgram Nova-3 (about $0.46 an hour), Hindi and Hinglish included, your custom
+#   words as key terms. Needs DEEPGRAM_API_KEY with Member permission; without it, "groq" phrases are used.
+#   Tried 22 Nov 2026 and turned off: it wrote names wrong ("Nikhil" as "nickel") where Whisper plus the
+#   cleanup pass gets them right, and live words skip that cleanup.
+# Whichever is set, someone who chooses "This Mac" in Settings → Dictation is heard on their Mac and never here.
+DICTATION_ENGINE = "groq"
+# Who hears a dictation recording. "deepgram-english": Deepgram Nova-3 in English with their words and the screen's as key
+# terms, for anyone whose only language is English or who chose none (dictation is English first); choosing Hindi or
+# Hinglish keeps Groq Whisper. Anything
+# else: Whisper for everyone. Measured 23 Nov 2026 on the user's recordings: names right on Deepgram, wrong on Whisper.
+DICTATION_HEARING = "deepgram-english"
+# Words every user should have spelled right, added to the list shipped in src/vocabulary.ts. Editable in the
+# Cloudflare dashboard (Settings -> Variables) without a release, for a mishearing found after launch. A word
+# that matters to one person belongs in their own list instead: Settings -> "Words Wiser should spell right".
+EXTRA_SPELLINGS = ""
+# A dictation is a phrase every few seconds: these are phrases, not dictations.
+DICTATION_PHRASES_PER_DEVICE_PER_HOUR = "900"
+DICTATION_PHRASES_PER_NETWORK_PER_HOUR = "2000"
+DICTATION_PHRASES_PER_DAY = "20000"
+
+# Secrets (set with `npx wrangler secret put NAME`, never committed):
+#   WISER_LLM_API_KEY   - random operator token for the evaluation routes (eval/run.py sends it as "Bearer")
+#   VISION_API_KEY      - key for the openai-compatible provider (e.g. a Google AI Studio key)
+#   ANTHROPIC_API_KEY   - Claude: drawing (an anthropic: model in DRAWING_MODEL), and answering when VISION_PROVIDER = "claude"
+
+# Keep Worker logs (first-token timings, provider errors) viewable in the dashboard.
+[observability]
+enabled = true
+
+# Run next to Gemini (it reaches India fast). Without this, requests
+# sometimes run in a Cloudflare location Gemini refuses ("User location is not supported").
+[placement]
+region = "gcp:asia-south1"

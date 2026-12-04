@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:" />
+    <title>Ask Wiser</title>
+    <link rel="stylesheet" href="./ask.css" />
+  </head>
+  <body>
+    <!-- Silent mode: type a question beside the cursor; the answer comes back as a card, with no voice. -->
+    <form class="ask" autocomplete="off">
+      <span class="ask__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <input class="ask__input" type="text" maxlength="1000" spellcheck="false" aria-label="Ask Wiser" />
+      <!-- Circle something on the screen to ask about just that (⌘D). -->
+      <button class="ask__pen" type="button" aria-label="Circle something on the screen to ask about it" aria-pressed="false" title="Circle something (⌘D)" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.2c0-3 2.4-5 5.6-5 3 0 5.4 1.8 5.4 4.4 0 2.8-2.7 4.9-6 4.9-1.2 0-2.2-.3-3-.8" /><path d="M5.1 12.6 3.4 13l.4-1.8" /></svg>
+      </button>
+      <kbd class="ask__key" aria-hidden="true">↵</kbd>
+    </form>
+    <script type="module" src="./ask.ts"></script>
+  </body>
+</html>

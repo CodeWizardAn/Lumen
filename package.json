@@ -1,0 +1,60 @@
+{
+  "name": "wiser",
+  "productName": "Wiser",
+  "version": "0.5.0",
+  "description": "An AI buddy that sees your screen, talks with you, and points at things. Windows and macOS.",
+  "license": "UNLICENSED",
+  "author": "Yash Jaiswal",
+  "main": "./out/main/index.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "node scripts/build-native.mjs && node scripts/electron-vite.mjs dev",
+    "build": "electron-vite build",
+    "start": "node scripts/electron-vite.mjs preview",
+    "preview:ui": "vite --config preview/vite.config.ts",
+    "build:native": "node scripts/build-native.mjs",
+    "test": "vitest run",
+    "dictation:check": "node scripts/dictation-check.mjs",
+    "hard-test": "node scripts/hard-test.mjs",
+    "pen:check": "node scripts/pen-check.mjs",
+    "guide:check": "node scripts/guide-check.mjs",
+    "pen:stress": "node scripts/pen-stress.mjs",
+    "press:check": "node scripts/build-native.mjs && node scripts/press-check.mjs",
+    "ocr:check": "node scripts/build-native.mjs && node scripts/ocr-check.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "dist:mac": "node scripts/build-native.mjs && electron-vite build && electron-builder --mac --publish never",
+    "dist:win": "electron-vite build && electron-builder --win --publish never",
+    "tokens:report": "node scripts/token-report.mjs",
+    "speed:check": "node scripts/speed-check.mjs"
+  },
+  "dependencies": {
+    "mermaid": "^12.3.0",
+    "roughjs": "^4.6.6",
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "@fontsource-variable/fredoka": "^5.3.0",
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "@fontsource/caveat": "^5.2.6",
+    "@penrose/core": "^3.3.1",
+    "@pmndrs/vanilla": "^1.25.0",
+    "@types/node": "^22.20.5",
+    "@types/three": "0.186.0",
+    "@vitest/ui": "^3.2.7",
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3",
+    "electron-vite": "^5.0.0",
+    "jsdom": "30.1.3",
+    "katex": "^0.16.22",
+    "three": "0.186.1",
+    "three-bvh-csg": "^0.0.18",
+    "three-mesh-bvh": "^0.9.18",
+    "three-stdlib": "^2.36.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.7",
+    "vitest": "^3.2.7"
+  }
+}

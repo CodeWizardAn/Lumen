@@ -1,0 +1,69 @@
+# Builds the installers on real macOS and Windows machines and attaches them to
+# a GitHub Release in the public wiser-releases repo (this repo is private). Trigger it by pushing a version tag:
+#   npm version minor && git push --follow-tags
+# Needs the RELEASES_TOKEN secret: a fine-grained token with Contents write on wiser-releases only.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  # Creates the release once, before either build. When the builds created it themselves, two create requests raced and
+  # an upload failed with a 422: v0.1.1 lost latest.yml and v0.2.0 the Windows installer.
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release view "$GITHUB_REF_NAME" -R yashjaiswal2818/wiser-releases || gh release create "$GITHUB_REF_NAME" -R yashjaiswal2818/wiser-releases --title "${GITHUB_REF_NAME#v}" --notes ""
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
+  build:
+    needs: release
+    strategy:
+      # One OS failing shouldn't cancel the other: both results are worth seeing.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The server's own packages: its tests run in the same suite and import them (@anthropic-ai/sdk).
+      - run: npm ci --prefix server
+      - run: npm run typecheck
+      # Before the tests: the dictation tests use the real whisper-cli it builds. Does nothing off macOS.
+      - run: npm run build:native
+      - run: npm test
+      - run: npx electron-vite build
+      # Unsigned for now: no Apple notarization or Windows code-signing certificate yet.
+      - run: npx electron-builder --publish always
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          # electron-builder skips a release published over 2 hours ago; a long wait for a Mac runner mustn't drop the upload.
+          EP_GH_IGNORE_TIME: true
+
+  # The checksums of what was published, attached to the same release. The Mac installer is not notarized, so a careful
+  # person can check the file they downloaded is the one built here: shasum -a 256 <file>, then compare.
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attach SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          mkdir assets
+          cd assets
+          gh release download "$GITHUB_REF_NAME" -R yashjaiswal2818/wiser-releases --pattern '*.dmg' --pattern '*.exe'
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt -R yashjaiswal2818/wiser-releases --clobber

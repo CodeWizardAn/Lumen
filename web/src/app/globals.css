@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+/* The site is light only (color-scheme above), so `dark:` follows an explicit .dark class, never the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --ground: #f7f7f8;
+  --ink: #1d1d1f;
+  --ink-2: rgba(29, 29, 31, 0.66);
+  --ink-3: rgba(29, 29, 31, 0.5);
+  --hairline: rgba(29, 29, 31, 0.1);
+  --buddy: #ec8a3c;
+  --buddy-wash: #fbeee3;
+  color-scheme: light;
+  accent-color: var(--buddy);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-hairline: var(--hairline);
+  --color-buddy: var(--buddy);
+  --color-buddy-wash: var(--buddy-wash);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-fredoka);
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+::selection {
+  background: var(--buddy-wash);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100% - var(--gap)));
+  }
+}
+
+@keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(-100% - var(--gap)));
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: scale(1.08) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1.4%, 1.8%, 0);
+  }
+}
+
+.animate-drift {
+  animation: drift 38s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drift {
+    animation: none;
+  }
+}
+
+@keyframes dots {
+  to {
+    background-position: 22px 22px;
+  }
+}
+
+.animate-dots {
+  animation: dots 24s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dots {
+    animation: none;
+  }
+}
+
+/* The policy pages (components/legal): plain, readable text, from the repository's Markdown. */
+.legal {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.legal > * + *,
+.legal > div > * + * {
+  margin-top: 1em;
+}
+.legal h2 {
+  margin-top: 2.2em;
+  font-family: var(--font-fredoka), var(--font-body), sans-serif;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.legal strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.legal a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--buddy);
+  text-underline-offset: 3px;
+}
+.legal ul {
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.legal li + li {
+  margin-top: 0.4em;
+}
+.legal li::marker {
+  color: var(--buddy);
+}
+.legal code {
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
+  background: var(--hairline);
+  font-size: 0.88em;
+  color: var(--ink);
+}
+/* Wide tables scroll inside themselves, never the page. */
+.legal table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.legal th,
+.legal td {
+  min-width: 11rem;
+  padding: 0.7em 0.8em;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+.legal th {
+  color: var(--ink);
+  font-weight: 600;
+}
+.legal dl > div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 1rem;
+  padding: 0.6em 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.legal dt {
+  color: var(--ink-3);
+}
+.legal dd {
+  color: var(--ink);
+}
+.legal-note {
+  padding: 0.8em 1em;
+  border-radius: 12px;
+  background: var(--buddy-wash);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+.legal-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+}
+.legal-plans section {
+  padding: 1.4rem;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.legal-plans h2 {
+  margin-top: 0;
+}
+.legal-price {
+  margin-top: 0.4em;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.legal-price span {
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.legal-plans ul {
+  margin-top: 0.8em;
+}
+.legal-plans .legal-note {
+  margin-top: 1em;
+}

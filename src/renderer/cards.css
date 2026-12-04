@@ -1,0 +1,1810 @@
+@import './tokens.css';
+
+/*
+ * Answer cards (answerCard.ts): a crisp white paper panel inside one calm warm
+ * studio stone frame, lettered in Geist. Monochrome hierarchy throughout, with
+ * color reserved strictly for data (charts) and meaning (code diffs).
+ */
+
+.solution-card-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.card-stack {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 550ms var(--spring);
+}
+
+.card-stack.is-dragging,
+.card-stack.is-placing {
+  transition: none;
+}
+
+.answer-card {
+  --hue: 272;
+  --tone: oklch(var(--tone-lightness) var(--tone-chroma) var(--hue));
+  --tone-ink: oklch(0.44 0.13 var(--hue));
+  --tone-mark: oklch(0.6 0.13 var(--hue));
+  --tone-wash: oklch(0.968 0.018 var(--hue));
+  --outer-radius: 22px;
+  --inner-radius: 16px;
+  --nested-radius: 12px;
+
+  /* The card is a clip: its frame inside is laid out at the open size, and the card's own size (set by
+     answerCard.ts, on a spring) is what shows of it. Folded, that's a pill. */
+  --open-w: 392px;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--open-w);
+  overflow: clip;
+  container-type: inline-size;
+  box-sizing: border-box;
+  pointer-events: auto;
+  border-radius: var(--outer-radius);
+  background: var(--tone);
+  color: var(--text);
+  font: 400 14.5px/1.5 var(--font-sans);
+  letter-spacing: -0.006em;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  /* Where it sits in the stack (answerCard.ts), plus a little lift while the pointer is on it. */
+  translate: var(--fold-x, 0px) calc(var(--fold-y, 0px) + var(--lift, 0px));
+  box-shadow:
+    inset 0 0 0 1px var(--card-border),
+    var(--float-shadow);
+  transition:
+    translate 550ms var(--spring),
+    scale 500ms var(--spring),
+    box-shadow 500ms var(--spring);
+}
+
+.answer-card[data-kind='table'],
+.answer-card[data-kind='chart'] {
+  --open-w: 440px;
+}
+
+/* Pictures need room: wide, and taller than the other cards may be. */
+.answer-card[data-kind='diagram'],
+.answer-card[data-kind='scene'] {
+  --open-w: min(600px, calc(100vw - 24px));
+}
+
+/*
+ * Continuous corners: progressive enhancement where supported.
+ */
+@supports (corner-shape: squircle) {
+  .answer-card {
+    --outer-radius: 28px;
+    --inner-radius: 22px;
+    --nested-radius: 14px;
+  }
+
+  .answer-card,
+  .answer-card__panel,
+  .card-answer,
+  .card-table,
+  .card-diff,
+  .card-organize__groups,
+  .card-visual__stage,
+  .flashcard__face {
+    corner-shape: squircle;
+  }
+}
+
+/* At the open size always; room is kept under it for the pills of the cards before it. */
+.answer-card__frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--open-w);
+  max-height: min(620px, calc(100vh - 56px - var(--pills-room, 0px)));
+}
+
+.answer-card[data-kind='diagram'] .answer-card__frame,
+.answer-card[data-kind='scene'] .answer-card__frame {
+  max-height: min(700px, calc(100vh - 56px - var(--pills-room, 0px)));
+}
+
+/* Lifted while the pointer rests on it, and a little more while it's dragged. */
+.card-stack:not(.is-dragging) .answer-card:hover {
+  --lift: -2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+    var(--float-shadow-lifted);
+}
+
+.card-stack.is-dragging .answer-card[data-fold='open'] {
+  scale: 1.015;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+    var(--float-shadow-lifted);
+}
+
+.answer-card.is-leaving {
+  pointer-events: none;
+}
+
+/* ---------- Folded: a pill with the kind's icon and the card's title; click it and it unfolds ---------- */
+
+.answer-card[data-fold='folded'] {
+  cursor: pointer;
+}
+
+/* Clicks land on the card itself (which unfolds it); only the close button inside stays live. */
+.answer-card[data-fold='folded'] .answer-card__frame {
+  pointer-events: none;
+}
+
+.answer-card[data-fold='folded'] .answer-card__close {
+  pointer-events: auto;
+}
+
+.answer-card[data-fold='folded'] .answer-card__head {
+  padding-block: 11px;
+  cursor: pointer;
+}
+
+.answer-card[data-fold='folded'] .answer-card__labels {
+  opacity: 0;
+  filter: blur(4px);
+  transform: translateY(-5px);
+}
+
+.answer-card[data-fold='folded'] .answer-card__pilltitle {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+/* The camera steps aside; the close button stays. */
+.answer-card[data-fold='folded'] .answer-card__snapshot {
+  width: 0;
+  margin-right: -4px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The white panel isn't part of a pill: it fades as the card folds, and returns once it has mostly unfolded. */
+.answer-card__panel {
+  transition: opacity 350ms ease-out 140ms;
+}
+
+.answer-card[data-fold='folded'] .answer-card__panel {
+  opacity: 0;
+  transition-delay: 0ms;
+  transition-duration: 200ms;
+}
+
+/* ---------- Header: what kind of card, where it came from; the drag handle ---------- */
+
+/* The head follows the card's width (100cqw) while the frame under it stays at the open width. */
+.answer-card__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100cqw;
+  box-sizing: border-box;
+  padding: 10px;
+  cursor: grab;
+  user-select: none;
+  transition: padding 450ms var(--spring);
+}
+
+.card-stack.is-dragging .answer-card__head {
+  cursor: grabbing;
+}
+
+.answer-card__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+  color: var(--tone-ink);
+}
+
+/* Two layers in one place: what it is while open, and its title while folded. */
+.answer-card__meta {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.answer-card__labels,
+.answer-card__pilltitle {
+  grid-area: 1 / 1;
+  min-width: 0;
+  align-self: center;
+  transition:
+    opacity 250ms ease-out,
+    filter 400ms var(--spring),
+    transform 500ms var(--spring);
+}
+
+.answer-card__pilltitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 550;
+  letter-spacing: -0.012em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  filter: blur(4px);
+  transform: translateY(5px);
+  pointer-events: none;
+}
+
+.answer-card__kind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.answer-card__source {
+  margin: 0;
+  overflow: hidden;
+  color: var(--tone-ink);
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Still filling in: the red dot that means Wiser is working on it. */
+.answer-card__live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--looking);
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity 300ms ease-out,
+    scale 400ms var(--pop);
+}
+
+.answer-card.is-live .answer-card__live {
+  opacity: 1;
+  scale: 1;
+  animation: card-live 1.4s ease-in-out infinite;
+}
+
+@keyframes card-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.answer-card__tools {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  align-self: flex-start;
+}
+
+.answer-card__tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background 200ms ease-out,
+    color 200ms ease-out,
+    scale 300ms var(--pop),
+    width 450ms var(--spring),
+    margin 450ms var(--spring),
+    opacity 250ms ease-out;
+}
+
+.answer-card__tool:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.answer-card__tool:active {
+  scale: 0.9;
+}
+
+.answer-card__tool-icon {
+  display: grid;
+  place-items: center;
+}
+
+.answer-card__close .answer-card__tool-icon {
+  transition: rotate 450ms var(--pop);
+}
+
+.answer-card__close:hover .answer-card__tool-icon {
+  rotate: 90deg;
+}
+
+.answer-card__tool.is-done {
+  color: var(--good-ink);
+}
+
+.answer-card__tool.is-failed {
+  color: var(--bad-ink);
+}
+
+/* For the picture: the buttons step aside, so the frame is just the answer. */
+.answer-card.is-snapshot .answer-card__tools {
+  visibility: hidden;
+}
+
+.answer-card.is-snapshot .answer-card__actions {
+  display: none;
+}
+
+/* ---------- The white panel ---------- */
+
+.answer-card__panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0 6px 6px;
+  border-radius: var(--inner-radius);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.06);
+}
+
+.answer-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 16px 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.answer-card__panel:has(.answer-card__actions:empty) .answer-card__body {
+  padding-bottom: 16px;
+}
+
+.answer-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* Parts that come in one after another (answerCard.ts paces them). */
+.reveal {
+  opacity: 0;
+  translate: 0 8px;
+  filter: blur(4px);
+  transition:
+    opacity 300ms ease-out,
+    translate 550ms var(--spring),
+    filter 450ms var(--spring);
+}
+
+.reveal.is-shown {
+  opacity: 1;
+  translate: none;
+  filter: none;
+}
+
+/* ---------- Round buttons: ink for the main action, white for the rest ---------- */
+
+.answer-card__actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.answer-card__actions:empty {
+  display: none;
+}
+
+.card-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 15px 0 13px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: 500 13.5px/1 var(--font-sans);
+  letter-spacing: -0.006em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    opacity 300ms ease-out,
+    translate 550ms var(--spring),
+    filter 450ms var(--spring),
+    background 200ms ease-out,
+    color 200ms ease-out,
+    scale 350ms var(--pop);
+}
+
+.card-button:hover {
+  background: var(--sunken);
+}
+
+.card-button:active {
+  scale: 0.95;
+}
+
+.card-button__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.card-button svg {
+  flex: none;
+}
+
+.card-button.is-primary {
+  background: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  color: #ffffff;
+}
+
+.card-button.is-primary:hover {
+  background: var(--ink-hover);
+}
+
+.card-button.is-busy {
+  cursor: progress;
+}
+
+.card-button.is-busy .card-button__label {
+  opacity: 0.55;
+  transition: opacity 200ms ease-out;
+}
+
+.card-button.is-done {
+  color: var(--good-ink);
+}
+
+.card-button.is-primary.is-done {
+  color: oklch(0.86 0.12 155);
+}
+
+.card-button.is-failed {
+  color: var(--bad-ink);
+}
+
+.card-button.is-primary.is-failed {
+  color: oklch(0.82 0.1 25);
+}
+
+.answer-card :is(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Solution: numbered steps and the answer ---------- */
+
+.card-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-steps__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.card-steps__step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+  counter-increment: step;
+}
+
+.card-steps__step::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 0.5px;
+  border-radius: 50%;
+  background: var(--tone-wash);
+  box-shadow: inset 0 0 0 1px oklch(0.88 0.03 var(--hue) / 0.8);
+  color: var(--tone-ink);
+  font: 600 12px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.card-answer__label {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.card-answer__value {
+  flex-basis: 100%;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.card-answer.is-figure .card-answer__value {
+  flex-basis: auto;
+  order: -1;
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+/* ---------- Table ---------- */
+
+.card-table {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--nested-radius);
+}
+
+.card-table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 12px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.card-table td {
+  padding: 8px 12px;
+  border-top: 1px solid var(--hairline);
+  color: var(--text-2);
+  vertical-align: top;
+}
+
+.card-table td:first-child {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.card-table :is(th, td).is-number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---------- Chart ---------- */
+
+.card-chart {
+  --chart-start: 420ms;
+}
+
+.card-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.card-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.card-chart__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-chart__legend-item i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.chart-grow {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: chart-grow 750ms var(--spring-slow) backwards;
+  animation-delay: calc(var(--chart-start, 0ms) + var(--order, 0) * 45ms);
+}
+
+.chart-draw {
+  stroke-dasharray: 1;
+  animation: chart-draw 900ms cubic-bezier(0.45, 0, 0.25, 1) backwards;
+  animation-delay: var(--chart-start, 0ms);
+}
+
+.chart-fade {
+  animation: chart-fade 500ms ease-out backwards;
+  animation-delay: calc(var(--chart-start, 0ms) + 300ms + var(--order, 0) * 35ms);
+}
+
+@keyframes chart-grow {
+  from {
+    transform: scaleY(0.02);
+  }
+}
+
+@keyframes chart-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Draft and typed answers: just the words ---------- */
+
+.card-draft {
+  margin: 0;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+/* ---------- Change: old and new, marked ---------- */
+
+.card-diff {
+  overflow: hidden;
+  border-radius: var(--nested-radius);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text-2);
+}
+
+.card-diff.is-words {
+  padding: 12px 14px;
+  white-space: pre-wrap;
+}
+
+.card-diff del {
+  border-radius: 4px;
+  background: var(--bad-wash);
+  color: var(--bad-ink);
+  text-decoration: line-through;
+  text-decoration-color: oklch(0.6 0.15 25 / 0.55);
+}
+
+.card-diff ins {
+  border-radius: 4px;
+  background: var(--good-wash);
+  color: var(--good-ink);
+  text-decoration: none;
+}
+
+/* A word taken out right before one put in: a hair of space, so they don't read as one word. */
+.card-diff del + ins,
+.card-diff ins + del {
+  margin-left: 3px;
+}
+
+.card-diff.is-lines {
+  overflow-x: auto;
+  padding: 8px 0;
+  font: 12.5px/1.7 var(--font-mono);
+}
+
+.card-diff__line {
+  display: flex;
+  white-space: pre;
+}
+
+.card-diff__line code {
+  padding-right: 14px;
+  font: inherit;
+}
+
+.card-diff__gutter {
+  flex-shrink: 0;
+  width: 28px;
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+}
+
+.card-diff__line.is-added {
+  background: var(--good-wash);
+}
+
+.card-diff__line.is-added .card-diff__gutter {
+  color: var(--good-ink);
+  font-weight: 500;
+}
+
+.card-diff__line.is-removed {
+  background: var(--bad-wash);
+  color: var(--bad-ink);
+}
+
+/* ---------- Tidy up: one row per destination folder ---------- */
+
+.card-organize__summary {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.card-organize__groups {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: var(--nested-radius);
+  background: var(--sunken);
+}
+
+.card-organize__group {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  grid-template-areas:
+    'icon name count'
+    'icon examples examples';
+  column-gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.card-organize__group + .card-organize__group {
+  box-shadow: inset 0 1px 0 var(--hairline);
+}
+
+.card-organize__icon {
+  grid-area: icon;
+  align-self: center;
+  color: var(--tone-ink);
+}
+
+.card-organize__name {
+  grid-area: name;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.card-organize__count {
+  grid-area: count;
+  color: var(--muted);
+}
+
+.card-organize__examples {
+  grid-area: examples;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Notes and flashcards ---------- */
+
+.card-notes__points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-notes__points li {
+  position: relative;
+  padding-left: 18px;
+  color: var(--text-2);
+}
+
+.card-notes__points li + li {
+  margin-top: 7px;
+}
+
+.card-notes__points li::before {
+  content: '';
+  position: absolute;
+  top: 0.62em;
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--tone-mark);
+}
+
+.flashcards {
+  margin-top: 14px;
+}
+
+.flashcard {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 118px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+
+.flashcard__face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--nested-radius);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  backface-visibility: hidden;
+  transition: transform 600ms var(--spring-card);
+}
+
+.flashcard__back {
+  background: var(--tone-wash);
+  transform: rotateY(180deg);
+}
+
+.flashcard.is-flipped .flashcard__front {
+  transform: rotateY(-180deg);
+}
+
+.flashcard.is-flipped .flashcard__back {
+  transform: rotateY(0deg);
+}
+
+.flashcard__hint {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.flashcard__back .flashcard__hint {
+  color: var(--tone-ink);
+}
+
+.flashcards__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.flashcards__nav {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background 200ms ease-out,
+    scale 300ms var(--pop);
+}
+
+.flashcards__nav:hover {
+  background: #e9e9ec;
+}
+
+.flashcards__nav:active {
+  scale: 0.9;
+}
+
+/* ---------- Plan: a checklist that ticks itself off ---------- */
+
+.card-plan__steps {
+  display: grid;
+  gap: 2px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.card-plan__step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: start;
+  column-gap: 10px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  color: var(--text-2);
+  transition:
+    background-color 350ms ease-out,
+    color 350ms ease-out;
+}
+
+.card-plan__check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.12);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 300ms ease-out,
+    color 300ms ease-out,
+    box-shadow 300ms ease-out;
+}
+
+.card-plan__step.is-done .card-plan__check {
+  background: var(--tone-ink);
+  box-shadow: none;
+  color: #ffffff;
+  animation: plan-tick 500ms var(--pop);
+}
+
+.card-plan__step.is-done .card-plan__text {
+  color: var(--muted);
+}
+
+.card-plan__step.is-current {
+  background: var(--tone-wash);
+  color: var(--text);
+}
+
+.card-plan__step.is-current .card-plan__check {
+  box-shadow: inset 0 0 0 1.5px var(--tone-ink);
+  color: var(--tone-ink);
+  animation: plan-pulse 1.4s ease-in-out infinite;
+}
+
+.card-plan__note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@keyframes plan-tick {
+  from {
+    scale: 0.5;
+  }
+}
+
+@keyframes plan-pulse {
+  50% {
+    box-shadow:
+      inset 0 0 0 1.5px var(--tone-ink),
+      0 0 0 4px oklch(0.44 0.13 var(--hue) / 0.14);
+  }
+}
+
+/* ---------- Pictures: the drawing sits on a dark stage, like a camera's screen ---------- */
+
+.card-visual {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.card-visual__stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border-radius: var(--nested-radius);
+  /* A soft studio backdrop: a pool of light behind the picture, falling off to dark at the edges. */
+  background:
+    radial-gradient(120% 90% at 50% 38%, #2a2b30 0%, #1b1c20 45%, #111214 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    inset 0 -40px 60px -30px rgba(0, 0, 0, 0.45);
+  color: #f5f5f4;
+}
+
+.card-visual__stage svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-sans);
+}
+
+.card-visual__stage svg .is-future {
+  display: none;
+}
+
+.card-visual__stage svg .is-current {
+  filter: drop-shadow(0 0 6px oklch(0.75 0.12 var(--hue) / 0.65));
+}
+
+/* A laid-out diagram: the arrows of the step being explained flow, so the eye follows what moves. */
+.card-visual__stage svg.is-mermaid path.is-current[data-edge] {
+  stroke-dasharray: 7 5;
+  animation: diagram-flow 0.9s linear infinite;
+}
+
+.card-visual__stage svg.is-mermaid .cluster rect {
+  rx: 12px;
+  ry: 12px;
+}
+
+.card-visual__stage svg.is-mermaid .node rect,
+.card-visual__stage svg.is-mermaid .node polygon,
+.card-visual__stage svg.is-mermaid .node circle,
+.card-visual__stage svg.is-mermaid .node path {
+  stroke-width: 1.6px;
+}
+
+@keyframes diagram-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-visual__stage svg.is-mermaid path.is-current[data-edge] {
+    animation: none;
+  }
+}
+
+.card-visual__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.card-visual__canvas:active {
+  cursor: grabbing;
+}
+
+.card-visual__labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scene-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #f5f5f4;
+  /* Handwriting, like the labels on the whiteboard sketches. */
+  font: 700 13px/1.25 'Chalkboard SE', 'Marker Felt', 'Comic Sans MS', cursive;
+  white-space: nowrap;
+  transition:
+    opacity 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+
+.scene-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--part-color, var(--tone-mark));
+}
+
+/* The line back to its part. */
+.scene-label::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: var(--leader, 0px);
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.scene-label.is-below::after {
+  top: auto;
+  bottom: 100%;
+}
+
+.scene-label.is-hidden {
+  opacity: 0;
+}
+
+.scene-label.is-current {
+  box-shadow: inset 0 0 0 1px oklch(0.75 0.12 var(--hue));
+}
+
+.card-visual__hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #d4d4d0;
+  font-size: 11.5px;
+  pointer-events: none;
+  translate: -50% 0;
+  transition: opacity 400ms ease-out;
+}
+
+.card-visual__hint.is-gone {
+  opacity: 0;
+}
+
+.card-visual__fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #b5b5b0;
+  font-size: 13.5px;
+}
+
+.card-visual__stage.is-loading::after,
+.card-visual__stage.is-waiting::after,
+.card-visual__stage.is-empty::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #b5b5b0;
+  font-size: 13.5px;
+}
+
+.card-visual__stage.is-waiting::after {
+  content: 'Drawing…';
+  animation: visual-waiting 1.4s ease-in-out infinite alternate;
+}
+
+.card-visual.is-scene .card-visual__stage.is-waiting::after,
+.card-visual__stage.is-loading::after {
+  content: 'Building the 3D model…';
+}
+
+.card-visual__stage.is-empty::after {
+  content: "Couldn't draw this one. Ask again?";
+}
+
+@keyframes visual-waiting {
+  from {
+    opacity: 0.45;
+  }
+}
+
+.card-visual__steps {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.card-visual__steps[hidden] {
+  display: none;
+}
+
+.card-visual__count {
+  min-width: 30px;
+  padding-top: 6px;
+  color: var(--tone-ink);
+  font: 600 12.5px/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.card-visual__caption {
+  flex: 1;
+  margin: 0;
+  padding-top: 4px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* A part they clicked: its name, then what Wiser says it is. */
+.card-visual__part {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.card-visual__caption.is-asking::after {
+  content: ' Asking Wiser…';
+  animation: visual-waiting 1.4s ease-in-out infinite alternate;
+}
+
+.card-visual__caption.is-failed {
+  color: var(--bad-ink);
+}
+
+/* While parts can be clicked, so can their names. */
+.card-visual__stage.is-pickable .scene-label:not(.is-hidden) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-visual__caption.is-asking::after {
+    animation: none;
+  }
+}
+
+.card-visual__step-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background 200ms ease-out,
+    color 200ms ease-out,
+    scale 300ms var(--pop);
+}
+
+.card-visual__step-button:hover:not(:disabled) {
+  background: #e9e9ec;
+  color: var(--text);
+}
+
+.card-visual__step-button:active:not(:disabled) {
+  scale: 0.9;
+}
+
+.card-visual__step-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.card-visual__step-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.card-visual.is-playing .card-visual__step-button.is-replay {
+  color: var(--tone-ink);
+}
+
+/* ---------- Inline code, math, and the card's own scrollbars ---------- */
+
+.answer-card code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font: 500 12.5px/1.4 var(--font-mono);
+}
+
+.card-diff.is-lines code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+
+.answer-card .katex {
+  font-size: 1.05em;
+}
+
+.answer-card .katex-display {
+  margin: 4px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.answer-card ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.answer-card ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.16) padding-box;
+}
+
+.answer-card ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.28);
+}
+
+.answer-card ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---------- Reduced motion: fades and blurs stay, movement goes ---------- */
+
+:root[data-motion='reduced'] .card-stack,
+:root[data-motion='reduced'] .answer-card {
+  transition-duration: 200ms;
+  transition-timing-function: ease-out;
+}
+
+:root[data-motion='reduced'] .reveal,
+:root[data-motion='reduced'] .card-button {
+  translate: none;
+  transition:
+    opacity 200ms ease-out,
+    filter 200ms ease-out,
+    background 200ms ease-out,
+    color 200ms ease-out;
+}
+
+:root[data-motion='reduced'] :is(.chart-grow, .chart-draw, .card-plan__step .card-plan__check, .answer-card__live) {
+  animation: none;
+}
+
+:root[data-motion='reduced'] .card-visual__stage::after {
+  animation: none;
+}
+
+:root[data-motion='reduced'] .card-stack:not(.is-dragging) .answer-card:hover {
+  --lift: 0px;
+}
+
+:root[data-motion='reduced'] .card-stack.is-dragging .answer-card[data-fold='open'] {
+  scale: none;
+}
+
+:root[data-motion='reduced'] .flashcard__face {
+  transition: opacity 200ms ease-out;
+}
+
+/* ---------- Scrap card: something saved, shown beside the cursor ---------- */
+
+.card-scrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-scrap__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-scrap__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font: 600 12px/1.3 var(--font-sans);
+}
+
+/* A category's marker: a small, quiet dot, the only colour a scrap carries. */
+.scrap-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: oklch(0.68 0.09 var(--scrap-hue, 70));
+}
+
+.card-scrap__source {
+  color: var(--muted);
+  font: 500 11.5px/1.2 var(--font-sans);
+}
+
+.card-scrap__image {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: var(--nested-radius);
+  border: 1px solid rgba(24, 24, 23, 0.08);
+  background: var(--tone-wash);
+}
+
+.card-scrap__note {
+  margin: 0;
+}
+
+/* What they said, word for word: set apart as a quote, ahead of Wiser's take. */
+.card-scrap__said {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid oklch(0.78 0.08 75);
+  color: var(--ink, inherit);
+  font: 450 14px/1.5 var(--font-sans);
+  white-space: pre-wrap;
+  max-height: 9em;
+  overflow: auto;
+}
+
+/* With a quote above it, the take reads as the quieter second voice. */
+.card-scrap__said + .card-scrap__note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A saved thought's recording: ▶ 0:14, filling from the left as it plays. Translucent gold over whatever is
+   behind it, so it sits right on a light card and in the dark Hub alike. */
+.voice-pill {
+  --played: 0;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 9px;
+  border: 1px solid color-mix(in srgb, oklch(0.72 0.11 75) 55%, transparent);
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, oklch(0.75 0.12 75) 45%, transparent) calc(var(--played) * 100%), transparent 0),
+    color-mix(in srgb, oklch(0.8 0.1 75) 18%, transparent);
+  color: inherit;
+  font: 600 12.5px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.voice-pill svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+.voice-pill:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Where the answer's facts came from (a looked-up article): one quiet line under the body, above the buttons. It
+   backs the answer up and never competes with it. */
+.answer-card__reference {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 18px 0;
+  color: var(--muted);
+  font: 500 11.5px/1.3 var(--font-sans);
+}
+
+.answer-card__reference-site {
+  flex: none;
+}
+
+.answer-card__reference-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.answer-card__reference-link:hover {
+  color: var(--ink, currentColor);
+}
+
+.answer-card__reference-link svg {
+  flex: none;
+}
+
+.answer-card.is-snapshot .answer-card__reference {
+  padding-bottom: 12px;
+}
+
+/*
+ * The pill under the notch that closed cards shrink into (recallPill.ts). Notch black in both themes: it is part of
+ * the notch, hanging just below it, with the card's icon in its kind's tone, its title, and a reopen mark.
+ */
+.recall-pill {
+  --hue: 272;
+  position: absolute;
+  transform: translate(-50%, 0);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  max-width: 300px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: #000;
+  color: #f5f5f4;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(255 255 255 / 0.08) inset;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.recall-pill:hover {
+  background: #141414;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.34), 0 0 0 1px rgb(255 255 255 / 0.16) inset;
+}
+
+.recall-pill:focus-visible {
+  outline: 2px solid oklch(0.72 0.14 var(--hue));
+  outline-offset: 2px;
+}
+
+.recall-pill__icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: oklch(0.32 0.08 var(--hue));
+  color: oklch(0.88 0.1 var(--hue));
+  flex: none;
+}
+
+.recall-pill__title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.recall-pill__again {
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 0.55);
+  flex: none;
+}
+
+.recall-pill:hover .recall-pill__again {
+  color: #fff;
+}
+
+/* =====================================================================================================================
+ * The island. A card is the same black island as the notch pill and the recall pill: one dark surface that grows out
+ * of the buddy, with the kind's colour only as a glow along its top edge, in its icon and its numbers. The variables
+ * every body above reads (text, surface, hairline, ink…) are redefined here for the dark, so tables, steps, diffs and
+ * charts all follow without each being restyled.
+ * ===================================================================================================================== */
+
+.answer-card {
+  color-scheme: dark;
+  --surface: #1b1b1e;
+  --surface-subtle: rgba(255, 255, 255, 0.04);
+  --sunken: rgba(255, 255, 255, 0.07);
+  --text: rgba(255, 255, 255, 0.94);
+  --text-2: rgba(255, 255, 255, 0.74);
+  --muted: rgba(255, 255, 255, 0.54);
+  --placeholder: rgba(255, 255, 255, 0.38);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --ring: rgba(255, 255, 255, 0.12);
+  --ink: #f5f5f4;
+  --ink-hover: #ffffff;
+  --card-border: rgba(255, 255, 255, 0.09);
+  --card-ink: rgba(255, 255, 255, 0.74);
+  --card-mark: #ffffff;
+  --card-wash: rgba(255, 255, 255, 0.05);
+  --good: oklch(0.74 0.15 155);
+  --good-ink: oklch(0.82 0.14 155);
+  --good-wash: oklch(0.42 0.09 155 / 0.28);
+  --bad-ink: oklch(0.78 0.14 25);
+  --bad-wash: oklch(0.45 0.12 25 / 0.28);
+  --tone-ink: oklch(0.84 0.1 var(--hue));
+  --tone-mark: oklch(0.76 0.14 var(--hue));
+  --tone-wash: oklch(0.5 0.12 var(--hue) / 0.2);
+  --tone-glow: oklch(0.62 0.17 var(--hue) / 0.34);
+
+  background:
+    radial-gradient(130% 70% at 50% -18%, var(--tone-glow), transparent 62%),
+    linear-gradient(180deg, #18181b 0%, #0e0e10 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--card-border),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 0 0 0.5px rgba(0, 0, 0, 0.6),
+    0 28px 64px -22px rgba(0, 0, 0, 0.6),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.card-stack:not(.is-dragging) .answer-card:hover,
+.card-stack.is-dragging .answer-card[data-fold='open'] {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 0.5px rgba(0, 0, 0, 0.6),
+    0 36px 72px -22px rgba(0, 0, 0, 0.66),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* The kind's mark: a small lit tile, not a white chip. */
+.answer-card__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--tone-wash);
+  box-shadow: inset 0 0 0 1px oklch(0.75 0.12 var(--hue) / 0.28);
+  color: var(--tone-ink);
+}
+
+.answer-card__kind {
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+.answer-card__source {
+  color: var(--muted);
+}
+
+.answer-card__tool {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+
+.answer-card__tool:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--text);
+}
+
+/* No sheet of paper inside a frame: the content sits on the island itself, under a hairline. */
+.answer-card__panel {
+  margin: 0;
+  border-radius: 0 0 var(--outer-radius) var(--outer-radius);
+  background: transparent;
+  box-shadow: inset 0 1px 0 var(--hairline);
+}
+
+.answer-card__title {
+  color: #ffffff;
+  font-size: 16px;
+  letter-spacing: -0.018em;
+}
+
+.card-button {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.card-button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+/* The one main action: white on the island, the way the notch's own controls read. */
+.card-button.is-primary {
+  background: #f5f5f4;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset, 0 4px 14px -4px rgba(0, 0, 0, 0.5);
+  color: #0d0d0f;
+}
+
+.card-button.is-primary:hover {
+  background: #ffffff;
+}
+
+.card-button.is-primary.is-done {
+  color: oklch(0.45 0.12 155);
+}
+
+.card-button.is-primary.is-failed {
+  color: oklch(0.5 0.15 25);
+}
+
+.answer-card .card-chart {
+  --chart-label: rgba(255, 255, 255, 0.86);
+  --chart-grid: rgba(255, 255, 255, 0.07);
+}
+
+/* The glow is lit by the pointer: it drifts toward where the pointer is along the top and brightens while it rests on
+   the card. Registered properties, so the gradient eases instead of jumping (answerCard.ts sets --glow-x). */
+@property --glow-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+@property --glow-a {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.34;
+}
+
+.answer-card {
+  --tone-glow: oklch(0.62 0.17 var(--hue) / var(--glow-a));
+  background:
+    radial-gradient(85% 75% at var(--glow-x) -20%, var(--tone-glow), transparent 64%),
+    linear-gradient(180deg, #18181b 0%, #0e0e10 100%);
+  transition:
+    translate 550ms var(--spring),
+    scale 500ms var(--spring),
+    box-shadow 500ms var(--spring),
+    --glow-x 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    --glow-a 320ms ease-out;
+}
+
+.card-stack:not(.is-dragging) .answer-card:hover {
+  --glow-a: 0.62;
+}
+
+:root[data-motion='reduced'] .answer-card {
+  --glow-x: 50%;
+  transition:
+    box-shadow 200ms ease-out,
+    --glow-a 200ms ease-out;
+}

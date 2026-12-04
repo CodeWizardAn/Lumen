@@ -1,0 +1,48 @@
+node_modules/
+out/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+.dev.vars
+!.env.example
+# Private notes, plans and strategy: all of docs/ stays out of git, plus the loose notes at the top.
+docs/
+BUILD.md
+BUILDATHON.md
+eval/results/
+# Tool state
+.impeccable/
+.claude/
+# Anything that could be a secret, wherever it turns up
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+credentials
+credentials.json
+secrets.*
+.npmrc
+.netrc
+__pycache__/
+build/native/
+eval/vault_pages/
+reference-repos/
+
+# Dictation fixtures: the user's own voice, kept local.
+fixtures/dictation/audio/
+fixtures/dictation/manifest.json
+
+# Pitch material and recordings: large, and not part of the app.
+video/
+deck-slides/
+dev-docs/
+*.pptx
+# Empty local working folders.
+.state/
+models/

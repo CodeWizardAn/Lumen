@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:" />
+    <title>Wiser tour</title>
+    <link rel="stylesheet" href="./tour.css" />
+  </head>
+  <body>
+    <!-- Sticker board, tour surface: same world as the welcome window (seed key 4b1ac53d). Stations path on top, the buddy talking on the left, the sample app taped to the board on the right. -->
+    <main class="tour">
+      <nav class="stations" aria-label="Tour progress"><ol></ol></nav>
+
+      <section class="guide">
+        <div class="bubble guide__bubble" aria-live="polite">
+          <span class="bubble__name"></span>
+          <h1 class="guide__title"></h1>
+          <p class="guide__lede"></p>
+          <div class="guide__ask">
+            <p class="guide__how">Hold</p>
+            <div class="keys keys--held"></div>
+            <div class="hold-meter" aria-hidden="true"></div>
+            <p class="guide__say-label">and say</p>
+            <p class="guide__say"></p>
+          </div>
+          <p class="guide__status" data-state="waiting">
+            <svg class="icon guide__status-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9" /></svg>
+            <span class="guide__status-text"></span>
+          </p>
+        </div>
+        <img class="sticker guide__sticker" alt="" hidden />
+        <div class="guide__actions">
+          <button type="button" class="button" data-action="skip">Skip this one</button>
+          <button type="button" class="button button--quiet" data-action="close">Close tour</button>
+        </div>
+      </section>
+
+      <section class="stage" aria-label="Sample screen">
+        <div class="app-window">
+          <span class="tape tape--left" aria-hidden="true"></span>
+          <span class="tape tape--right" aria-hidden="true"></span>
+          <div class="app-window__bar">
+            <span class="app-window__lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="app-window__title"></span>
+          </div>
+          <div class="app-window__content"></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./tour.ts"></script>
+  </body>
+</html>

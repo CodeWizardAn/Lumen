@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wiser preview</title>
+    <link rel="stylesheet" href="./preview.css" />
+  </head>
+  <body>
+    <!-- A stand-in app under the overlay. -->
+    <main class="app" id="app">
+      <header class="app__bar"><span class="app__lights"><i></i><i></i><i></i></span><span>Calculus, Practice set 4 · Docs</span></header>
+      <article class="app__doc">
+        <h1>Practice set 4</h1>
+        <p class="app__q">Question 7</p>
+        <p>Find the local maximum value of</p>
+        <p class="app__eq" id="target-eq">f(x) = x³ − 6x² + 9x + 1</p>
+        <p>(a) 3 &nbsp; (b) 5 &nbsp; (c) 1 &nbsp; (d) 9</p>
+        <p class="app__q">Question 8</p>
+        <p>A 5 m ladder leans against a wall. Its foot slides away at 2 m/s. How fast is the top sliding down when the foot is 3 m from the wall?</p>
+      </article>
+    </main>
+
+    <!-- The overlay, as overlay.html has it. -->
+    <div id="screen-marks" class="screen-marks"></div>
+    <div id="solution-card-layer" class="solution-card-layer"></div>
+    <canvas id="draw-layer" class="draw-layer" aria-hidden="true"></canvas>
+    <div id="screen-frame" class="screen-frame" aria-hidden="true">
+      <i class="screen-frame__corner is-top-left"></i><i class="screen-frame__corner is-top-right"></i><i class="screen-frame__corner is-bottom-left"></i><i class="screen-frame__corner is-bottom-right"></i>
+      <span class="screen-frame__tag"><b></b>Seeing this screen</span>
+    </div>
+    <div id="buddy" class="buddy" hidden>
+      <canvas class="buddy__canvas"></canvas>
+      <span class="buddy__caption" role="status" aria-live="polite"></span>
+    </div>
+
+    <nav class="controls" id="controls"></nav>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

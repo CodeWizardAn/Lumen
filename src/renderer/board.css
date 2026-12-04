@@ -1,0 +1,324 @@
+/*
+ * The sticker board: Wiser's first-run world (welcome and tour windows).
+ * A cool, light Freeform-style canvas with a dot grid; the buddies are die-cut
+ * stickers; the chosen buddy's ribbon color (--buddy) tints the board.
+ * Interface type is Apple's own SF (the brief: "made by Apple"); name plates
+ * and the buddy's voice use Fredoka, rounded like the clay mascots.
+ */
+:root {
+  --board: #eef0f4;
+  --board-dot: rgba(29, 29, 31, 0.11);
+  --paper: #ffffff;
+  --ink: #1d1d1f;
+  --ink-2: rgba(29, 29, 31, 0.66);
+  --ink-3: rgba(29, 29, 31, 0.5);
+  --hairline: rgba(29, 29, 31, 0.1);
+  --buddy: #1d1d1f;
+  --buddy-wash: #eef0f4;
+  --done: #28a745;
+  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display-font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --round-font: 'Fredoka Variable', 'Fredoka', ui-rounded, var(--ui-font);
+  --spring: linear(0, 0.0603, 0.1836, 0.3247, 0.46, 0.579, 0.6783, 0.7599, 0.8219, 0.8695, 0.9054, 0.932, 0.9516, 0.9662, 0.9763, 0.9835, 0.9886, 0.9922, 0.9947, 0.9965, 0.9977, 0.9985, 0.999, 0.9993, 1);
+  /* A small overshoot: stickers land with a little bounce. */
+  --pop: linear(0, 0.18 7%, 0.62 16%, 0.94 24%, 1.08 32%, 1.1 37%, 1.06 45%, 0.99 58%, 0.98 66%, 1 82%, 1);
+  color-scheme: light;
+  accent-color: var(--buddy);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  color: var(--ink);
+  font: 400 14px/1.5 var(--ui-font);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The board: a dot grid on a cool light ground, washed with the buddy's color from the top-left. */
+body {
+  background:
+    radial-gradient(circle at 1px 1px, var(--board-dot) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    radial-gradient(90% 70% at 0% 0%, var(--buddy-wash), transparent 70%),
+    var(--board);
+  transition: background-color 600ms ease-out;
+  /* The hidden-inset title bar on macOS: the board itself drags the window. */
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+button,
+a,
+textarea,
+input,
+[role='radio'],
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--buddy) 24%, transparent);
+}
+
+:focus-visible {
+  outline: 2.5px solid color-mix(in srgb, var(--buddy) 70%, white);
+  outline-offset: 3px;
+}
+
+/* ---------- 3D Animated Stickers ---------- */
+.sticker {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  will-change: transform, filter;
+  /* Multi-plane tactile depth: contact shadow + ambient occlusion + soft diffusion */
+  filter:
+    drop-shadow(0 2px 3px rgba(29, 29, 31, 0.16))
+    drop-shadow(0 10px 16px rgba(29, 29, 31, 0.12))
+    drop-shadow(0 22px 28px rgba(29, 29, 31, 0.08));
+  transition:
+    transform 400ms var(--spring),
+    filter 320ms ease-out;
+}
+
+/* Ambient 3D levitation & gentle breathing */
+@keyframes sticker-float-3d {
+  0%, 100% {
+    transform: perspective(800px) rotate(-4deg) rotateX(0deg) rotateY(0deg) translateY(0px) scale3d(1, 1, 1);
+    filter:
+      drop-shadow(0 2px 3px rgba(29, 29, 31, 0.16))
+      drop-shadow(0 10px 16px rgba(29, 29, 31, 0.12))
+      drop-shadow(0 22px 28px rgba(29, 29, 31, 0.08));
+  }
+  50% {
+    transform: perspective(800px) rotate(-3.5deg) rotateX(4deg) rotateY(-3deg) translateY(-7px) scale3d(1.025, 0.985, 1.02);
+    filter:
+      drop-shadow(0 4px 6px rgba(29, 29, 31, 0.12))
+      drop-shadow(0 16px 22px rgba(29, 29, 31, 0.14))
+      drop-shadow(0 32px 38px rgba(29, 29, 31, 0.06));
+  }
+}
+
+/* ---------- Speech bubble: the buddy talking ---------- */
+.bubble {
+  position: relative;
+  padding: 18px 20px;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow:
+    0 1px 2px rgba(29, 29, 31, 0.06),
+    0 12px 32px -8px rgba(29, 29, 31, 0.18);
+}
+
+/* The tail points down-left, at the buddy. */
+.bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -9px;
+  left: 44px;
+  width: 22px;
+  height: 22px;
+  border-radius: 0 0 6px 0;
+  background: var(--paper);
+  transform: rotate(45deg) skew(8deg, 8deg);
+  box-shadow: 6px 6px 12px -6px rgba(29, 29, 31, 0.12);
+}
+
+.bubble__name {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--buddy);
+  font: 600 14px/1.2 var(--round-font);
+  letter-spacing: 0.01em;
+}
+
+/* ---------- Keycaps: Mac keys, held ---------- */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
+.key {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-width: 52px;
+  height: 46px;
+  padding: 5px 7px 5px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f5f7 100%);
+  box-shadow:
+    inset 0 -1px 0 rgba(29, 29, 31, 0.08),
+    0 0 0 0.5px rgba(29, 29, 31, 0.18),
+    0 2px 0 rgba(29, 29, 31, 0.16),
+    0 4px 8px -2px rgba(29, 29, 31, 0.14);
+  color: var(--ink);
+  font: 500 10.5px/1 var(--ui-font);
+  letter-spacing: 0;
+}
+
+.key--wide {
+  min-width: 78px;
+}
+
+.key__symbol {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.key__word {
+  color: var(--ink-2);
+}
+
+.key-plus {
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* Held: the keys sink, and a fill runs underneath like a hold button. */
+.keys--held .key {
+  animation: key-hold 2.8s var(--spring) infinite;
+}
+
+@keyframes key-hold {
+  0%, 12% { transform: translateY(0); box-shadow: inset 0 -1px 0 rgba(29, 29, 31, 0.08), 0 0 0 0.5px rgba(29, 29, 31, 0.18), 0 2px 0 rgba(29, 29, 31, 0.16), 0 4px 8px -2px rgba(29, 29, 31, 0.14); }
+  18%, 70% { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(29, 29, 31, 0.08), 0 0 0 0.5px rgba(29, 29, 31, 0.22), 0 0 0 rgba(29, 29, 31, 0.16), 0 1px 2px rgba(29, 29, 31, 0.14); }
+  80%, 100% { transform: translateY(0); }
+}
+
+.hold-meter {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(29, 29, 31, 0.08);
+}
+
+.hold-meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--buddy);
+  transform-origin: left;
+  animation: hold-fill 2.8s infinite;
+}
+
+@keyframes hold-fill {
+  0%, 14% { transform: scaleX(0); opacity: 1; }
+  68% { transform: scaleX(1); opacity: 1; }
+  80%, 100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* ---------- Capsule buttons ---------- */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 0.5px rgba(29, 29, 31, 0.14),
+    0 1px 2px rgba(29, 29, 31, 0.08);
+  color: var(--ink);
+  font: 500 13.5px/1 var(--ui-font);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    transform 180ms var(--spring),
+    box-shadow 150ms;
+}
+
+.button:hover {
+  background: #f7f7f8;
+}
+
+.button:active {
+  transform: scale(0.96);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button--primary {
+  height: 44px;
+  padding: 0 22px;
+  background: var(--ink);
+  box-shadow: 0 6px 16px -6px rgba(29, 29, 31, 0.5);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.button--primary:hover {
+  background: #2f2f32;
+}
+
+.button--dark {
+  background: var(--ink);
+  box-shadow: 0 4px 10px -4px rgba(29, 29, 31, 0.45);
+  color: #fff;
+}
+
+.button--dark:hover {
+  background: #2f2f32;
+}
+
+.button--quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+}
+
+.button--quiet:hover {
+  background: rgba(29, 29, 31, 0.06);
+}
+
+.button svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Drawn icons, one stroke ---------- */
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

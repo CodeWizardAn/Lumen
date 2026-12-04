@@ -1,0 +1,96 @@
+# Installers: `npm run dist:mac` / `npm run dist:win` locally, or push a `v*`
+# tag and .github/workflows/release.yml builds both on GitHub and attaches them
+# to a GitHub Release.
+appId: ai.wiser.desktop
+productName: Wiser
+copyright: Copyright © 2026 Yash Jaiswal
+directories:
+  output: dist
+  buildResources: build
+
+# The renderer is fully bundled by electron-vite; only the main process's native
+# keyboard hook ships as a package.
+files:
+  - out/**
+  - package.json
+  - scripts/windows-frontmost.ps1
+  - scripts/windows-click.ps1
+# Native .node files can't load from inside the asar archive.
+asarUnpack:
+  - node_modules/uiohook-napi/**
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.education
+  # Not notarized yet (needs a paid Apple Developer account). An ad-hoc
+  # signature still lets it run on Apple silicon; first launch needs System Settings → Privacy & Security → Open Anyway
+  # (right-click → Open only on macOS 14 and older). An ad-hoc signature changes with every build, so after an update
+  # macOS no longer matches Wiser's old Accessibility and Screen Recording entries: onboarding.html tells them to re-add it.
+  identity: '-'
+  hardenedRuntime: false
+  # The four helpers Wiser reaches the rest of the Mac with (scripts/build-native.mjs builds them all).
+  # Every one of them must be listed here: a helper left out is not an error anywhere. It is simply
+  # absent from Resources, nativeHelperPath finds nothing, the feature that needs it goes quiet, and it
+  # all still works perfectly in `npm run dev`, where the helpers are read out of build/native instead.
+  # ax-press and ax-ocr were missing from this list and would have shipped dead.
+  extraResources:
+    # Reads the front window's text through Accessibility (src/main/targetAnchor.ts).
+    - from: build/native/ax-reader
+      to: ax-reader
+    # Writes dictation into the app it was spoken to, without bringing it forward (src/main/axWriter.ts).
+    - from: build/native/ax-writer
+      to: ax-writer
+    # Presses a control in a native app by its name (src/main/axPress.ts).
+    - from: build/native/ax-press
+      to: ax-press
+    # Reads words off a picture of the screen and says where they are (src/main/screenText.ts).
+    - from: build/native/ax-ocr
+      to: ax-ocr
+    # Persistent native daemon for fast text insertion and reading (src/main/daemonClient.ts).
+    - from: build/native/wiser-native-daemon
+      to: wiser-native-daemon
+    # Wiser alive in the MacBook notch: the colour of what it is doing (src/main/notch.ts).
+    - from: build/native/wiser-notch
+      to: wiser-notch
+    # Local Metal Whisper speech-to-text inference binary (src/main/localWhisper.ts).
+    - from: build/native/whisper-cli
+      to: whisper-cli
+    # Persistent in-memory Whisper inference server daemon (src/main/whisperServerDaemon.ts).
+    - from: build/native/whisper-server
+      to: whisper-server
+  extendInfo:
+    # A menu-bar app: no Dock icon, not even for a moment at launch.
+    LSUIElement: true
+    NSMicrophoneUsageDescription: Wiser listens while you hold Control + Option, so you can ask out loud.
+    # Asked once per browser, the first time a scrap is saved from it: the page's address is kept with the scrap.
+    NSAppleEventsUsageDescription: Wiser reads the address of the page in front when you save something from it, so you can open it again later.
+
+dmg:
+  title: Install Wiser
+  # Both architectures spelled out (the default leaves "x64" off), which the download page and README look for.
+  artifactName: Wiser-${version}-${arch}.${ext}
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  extraResources:
+    - from: scripts/windows-frontmost.ps1
+      to: scripts/windows-frontmost.ps1
+    - from: scripts/windows-click.ps1
+      to: scripts/windows-click.ps1
+
+nsis:
+  # One click, no admin rights, no questions: the least scary installer for first-time users.
+  oneClick: true
+  perMachine: false
+  artifactName: Wiser-Setup-${version}.${ext}
+
+publish:
+  provider: github
+  owner: yashjaiswal2818
+  # A public repo that holds only the installers (this one is private, so nobody else could download from it).
+  repo: wiser-releases
+  releaseType: release

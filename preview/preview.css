@@ -1,0 +1,111 @@
+html,
+body {
+  user-select: auto;
+  cursor: auto;
+}
+
+/* Beats overlay.css's transparent page: the preview has a desk behind the app. */
+html body {
+  background: #2a2b2f;
+  font-family: var(--font-sans);
+}
+
+.app {
+  position: absolute;
+  inset: 16px 16px 112px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #1c1c1b;
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.55);
+}
+
+.app.is-dark {
+  background: #17181b;
+  color: #d7d7d2;
+}
+
+.app__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+  color: #7a7a75;
+  font-size: 12.5px;
+}
+
+.app__lights {
+  display: flex;
+  gap: 7px;
+}
+
+.app__lights i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(127, 127, 127, 0.35);
+}
+
+.app__doc {
+  max-width: 600px;
+  padding: 34px 48px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.app__doc h1 {
+  margin: 0 0 18px;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+
+.app__q {
+  margin-top: 28px;
+  color: #7a7a75;
+  font-size: 13px;
+}
+
+.app__eq {
+  font-size: 22px;
+}
+
+.controls {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.controls button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f2f2f0;
+  font: 500 12.5px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.controls button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.controls button[aria-pressed='true'] {
+  background: #f2f2f0;
+  color: #111;
+}
+
+.controls hr {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.2);
+}

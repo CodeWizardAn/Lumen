@@ -1,0 +1,20 @@
+{
+  "name": "wiser-server",
+  "private": true,
+  "description": "Wiser's screen-aware brain: answers, voice and screenshot store, on Cloudflare Workers.",
+  "scripts": {
+    "clean-port": "node scripts/clean-port.mjs",
+    "predev": "node scripts/clean-port.mjs",
+    "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261018.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.168.0"
+  }
+}

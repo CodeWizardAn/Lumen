@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:" />
+    <title></title>
+    <link rel="stylesheet" href="./overlay.css" />
+  </head>
+  <body>
+    <div id="screen-marks" class="screen-marks"></div>
+    <div id="solution-card-layer" class="solution-card-layer"></div>
+    <!-- Circle to ask: catches the mouse only while the pen is armed. -->
+    <canvas id="draw-layer" class="draw-layer" aria-hidden="true"></canvas>
+    <!-- Wiser captured this display for the answer: four corners close in round it, and say so. -->
+    <div id="screen-frame" class="screen-frame" aria-hidden="true">
+      <i class="screen-frame__corner is-top-left"></i><i class="screen-frame__corner is-top-right"></i><i class="screen-frame__corner is-bottom-left"></i><i class="screen-frame__corner is-bottom-right"></i>
+      <span class="screen-frame__tag"><b></b>Seeing this screen</span>
+    </div>
+    <!-- The companion at the cursor (overlay.ts and companion.ts draw it). -->
+    <div id="buddy" class="buddy" hidden>
+      <canvas class="buddy__canvas"></canvas>
+      <span class="buddy__caption" role="status" aria-live="polite"></span>
+    </div>
+    <script type="module" src="./overlay.ts"></script>
+  </body>
+</html>

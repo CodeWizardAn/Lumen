@@ -1,0 +1,319 @@
+[
+  {
+    "id": "plain-01",
+    "tags": [
+      "plain"
+    ],
+    "say": "Can you send me the deployment notes before the standup tomorrow morning?"
+  },
+  {
+    "id": "plain-02",
+    "tags": [
+      "plain"
+    ],
+    "say": "I went through the pull request and left a few comments on the second commit."
+  },
+  {
+    "id": "plain-03",
+    "tags": [
+      "plain"
+    ],
+    "say": "The meeting got moved to Thursday afternoon, so I will not be able to join the first half."
+  },
+  {
+    "id": "plain-04",
+    "tags": [
+      "plain"
+    ],
+    "say": "Please review this when you get a chance. There is no rush, but I would like it done this week."
+  },
+  {
+    "id": "plain-05",
+    "tags": [
+      "plain"
+    ],
+    "say": "Thanks for putting that together. I think the second half needs another paragraph before we send it."
+  },
+  {
+    "id": "tech-01",
+    "tags": [
+      "tech"
+    ],
+    "say": "The TypeScript build is failing because the Electron preload script cannot resolve the IPC types."
+  },
+  {
+    "id": "tech-02",
+    "tags": [
+      "tech"
+    ],
+    "say": "Deploy the Cloudflare Worker first, then run wrangler tail to see whether the tool calls come through."
+  },
+  {
+    "id": "tech-03",
+    "tags": [
+      "tech"
+    ],
+    "say": "I refactored the accessibility handler so it reads the AX tree once instead of on every keystroke."
+  },
+  {
+    "id": "tech-04",
+    "tags": [
+      "tech"
+    ],
+    "say": "Set beam size to five and best of to five, and check whether the word error rate actually drops."
+  },
+  {
+    "id": "tech-05",
+    "tags": [
+      "tech"
+    ],
+    "say": "The Supabase migration needs a JWT refresh before the GraphQL endpoint will accept the request."
+  },
+  {
+    "id": "hinglish-01",
+    "tags": [
+      "hinglish"
+    ],
+    "say": "Haan bhai, main kal tak bhej dunga, shaam tak ho jayega."
+  },
+  {
+    "id": "hinglish-02",
+    "tags": [
+      "hinglish"
+    ],
+    "say": "Yaar ye build fail ho raha hai, kya tum ek baar dekh sakte ho?"
+  },
+  {
+    "id": "hinglish-03",
+    "tags": [
+      "hinglish"
+    ],
+    "say": "Theek hai, toh main pehle deploy kar deta hoon aur phir tumhe batata hoon."
+  },
+  {
+    "id": "hinglish-04",
+    "tags": [
+      "hinglish"
+    ],
+    "say": "Mujhe lagta hai ki ye wala approach better hai, lekin tum decide karo."
+  },
+  {
+    "id": "hinglish-05",
+    "tags": [
+      "hinglish"
+    ],
+    "say": "Abhi meeting mein hoon, thodi der baad call karta hoon, okay?"
+  },
+  {
+    "id": "correct-01",
+    "tags": [
+      "correction"
+    ],
+    "say": "Send it on Thursday, actually, make it Friday instead."
+  },
+  {
+    "id": "correct-02",
+    "tags": [
+      "correction"
+    ],
+    "say": "The file is in the source folder, no wait, it is in the scripts folder."
+  },
+  {
+    "id": "correct-03",
+    "tags": [
+      "correction"
+    ],
+    "say": "Invite Priya to the review, hmm, no, invite the whole team."
+  },
+  {
+    "id": "correct-04",
+    "tags": [
+      "correction"
+    ],
+    "say": "Budget is around fifty thousand, sorry, I meant fifteen thousand."
+  },
+  {
+    "id": "correct-05",
+    "tags": [
+      "correction"
+    ],
+    "say": "Ye Monday ko karna hai, nahi nahi, Tuesday ko karna hai."
+  },
+  {
+    "id": "numbers-01",
+    "tags": [
+      "numbers"
+    ],
+    "say": "The invoice total is one lakh forty two thousand five hundred and seventy five rupees.",
+    "expect": "The invoice total is Rs. 1,42,575."
+  },
+  {
+    "id": "numbers-02",
+    "tags": [
+      "numbers"
+    ],
+    "say": "Let us meet at five thirty PM on January fifteenth.",
+    "expect": "Let us meet at 5:30 pm on January 15th."
+  },
+  {
+    "id": "numbers-03",
+    "tags": [
+      "numbers"
+    ],
+    "say": "Transfer speed was about three point five gigabytes per second on the new disk.",
+    "expect": "Transfer speed was about 3.5 GB per second on the new disk."
+  },
+  {
+    "id": "long-01",
+    "tags": [
+      "long"
+    ],
+    "say": "So the main problem is that we are measuring accuracy on a clean sample that the model has already seen in training, which tells us nothing about how it behaves on real speech in a real room. What I want instead is a set of recordings in my own voice, in the conditions I actually dictate in, with the text written down, so that every change to the decoder can be argued from a number."
+  },
+  {
+    "id": "long-02",
+    "tags": [
+      "long"
+    ],
+    "say": "I think the right order is to fix the prompt first, because that is a fifteen minute change, then turn beam search back on and measure what it costs in time, and only after that look at whether the bigger model is worth the extra seconds. If the numbers say the big model wins, we ship the big model, because latency does not matter here."
+  },
+  {
+    "id": "noisy-01",
+    "tags": [
+      "noisy"
+    ],
+    "say": "Can you send me the deployment notes before the standup tomorrow morning?",
+    "note": "Play music or a video in the background while saying this."
+  },
+  {
+    "id": "noisy-02",
+    "tags": [
+      "noisy"
+    ],
+    "say": "The TypeScript build is failing because the preload script cannot resolve the types.",
+    "note": "Background: TV, conversation, or a fan close to the mic."
+  },
+  {
+    "id": "noisy-03",
+    "tags": [
+      "noisy"
+    ],
+    "say": "Haan bhai, main kal tak bhej dunga, shaam tak ho jayega.",
+    "note": "Background noise again, same as above."
+  },
+  {
+    "id": "silence-01",
+    "tags": [
+      "silence"
+    ],
+    "say": "",
+    "note": "Say NOTHING. Just room tone for about five seconds."
+  },
+  {
+    "id": "silence-02",
+    "tags": [
+      "silence"
+    ],
+    "say": "",
+    "note": "Say NOTHING. Play music or a video, no speech from you, five seconds."
+  },
+  {
+    "id": "silence-03",
+    "tags": [
+      "silence"
+    ],
+    "say": "",
+    "note": "Say NOTHING. Type on your keyboard near the mic for five seconds."
+  },
+  {
+    "id": "homophone-01",
+    "tags": [
+      "homophone"
+    ],
+    "say": "I have stored my files in cloud storage, and I do coding using Claude Code."
+  },
+  {
+    "id": "homophone-02",
+    "tags": [
+      "homophone"
+    ],
+    "say": "Ask Claude to review the pull request, then push the build to the cloud."
+  },
+  {
+    "id": "homophone-03",
+    "tags": [
+      "homophone"
+    ],
+    "say": "Our cloud bill went up because Claude was running all night."
+  },
+  {
+    "id": "names-01",
+    "tags": [
+      "names"
+    ],
+    "say": "Ask Nikhil to push the Supabase migration to GitHub by Friday."
+  },
+  {
+    "id": "hinglish-06",
+    "tags": [
+      "hinglish"
+    ],
+    "say": "Kal tak bhej dena, it's urgent, and cc Anjali on the mail."
+  },
+  {
+    "id": "names-02",
+    "tags": [
+      "names"
+    ],
+    "say": "I had a word with my mentor, and he said I can do the same thing on macOS using Siri and ChatGPT."
+  },
+  {
+    "id": "names-03",
+    "tags": [
+      "names"
+    ],
+    "say": "Ask Claude and Gemini the same question, then compare what Siri says."
+  },
+  {
+    "id": "names-04",
+    "tags": [
+      "names"
+    ],
+    "say": "My mentor wants the Deepgram numbers in the Notion doc before the call."
+  },
+  {
+    "id": "names-05",
+    "tags": [
+      "names"
+    ],
+    "say": "Open LeetCode in Chrome and send the link to Annie on WhatsApp."
+  },
+  {
+    "id": "names-06",
+    "tags": [
+      "names"
+    ],
+    "say": "Siri missed it again, so I asked ChatGPT and then Claude."
+  },
+  {
+    "id": "names-07",
+    "tags": [
+      "names"
+    ],
+    "say": "Push the Cloudflare worker, then tell my mentor it's live on Vercel."
+  },
+  {
+    "id": "names-08",
+    "tags": [
+      "names"
+    ],
+    "say": "Rahul said Figma crashed while Priya was sharing her screen on Google Meet."
+  },
+  {
+    "id": "names-09",
+    "tags": [
+      "names"
+    ],
+    "say": "Can Wiser circle the subscribe button on YouTube like Siri can't?"
+  }
+]

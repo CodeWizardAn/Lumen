@@ -1,0 +1,16 @@
+{
+  "_about": "Paid-tier prices in US dollars per 1M tokens, for scripts/token-report.mjs. null = not checked yet: the report shows its tokens but no cost. Free tiers cost nothing while they last; these are what the same use would cost once paid.",
+  "_checked": "2026-11-29, https://ai.google.dev/gemini-api/docs/pricing (Standard tier)",
+  "usdToInr": null,
+  "models": {
+    "gemini-3.5-flash-lite": { "input": 0.3, "cachedInput": 0.03, "output": 2.5 },
+    "gemini-3-flash-preview": { "input": 0.5, "cachedInput": 0.05, "output": 3.0 },
+    "gemini-3.5-flash": null,
+    "gemini-flash-latest": null,
+    "gemini-flash-lite-latest": null,
+    "groq:openai/gpt-oss-120b": null,
+    "groq:qwen/qwen3.8-27b": null,
+    "anthropic:claude-sonnet-5-5": null,
+    "claude-opus-5-5": null
+  }
+}

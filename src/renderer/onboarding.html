@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:" />
+    <title>Welcome to Wiser</title>
+    <link rel="stylesheet" href="./onboarding.css" />
+  </head>
+  <body>
+    <!--
+      THESIS: Wiser's first run is a sticker board, not a settings wizard: you peel your buddy off a sheet and it stays on the board with you. Refuses the stepper-with-checkboxes onboarding.
+      OWN-WORLD: Cool light Freeform canvas, dot grid, die-cut clay stickers with real white keylines, the chosen buddy's ribbon color tinting the board; Apple SF for interface (brief: made by Apple), Fredoka for name plates and the buddy's voice; ink capsule buttons, Mac keycaps.
+      STORY: Meet five buddies, pick one, it greets you; three permission slips get stamped as you grant them; the tour follows.
+      FIRST VIEWPORT: "Pick your Wiser." top-left at 46px; a white sticker sheet across the middle holding five tilted stickers with name plates and one-liners; the primary action bottom-right, enabled once one is picked.
+      FORM: sticker sheet on a Freeform board, candidate 6 of 7, seed key 4b1ac53d.
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+    -->
+    <main class="welcome" data-phase="pick">
+      <button type="button" class="scroll-down-btn" id="onboarding-scroll-btn" aria-label="Scroll down" hidden>Scroll ↓</button>
+      <section class="pick" aria-labelledby="pick-title">
+        <header class="pick__header">
+          <h1 id="pick-title" class="pick__title">Pick your Wiser.</h1>
+          <p class="pick__lede">It sits next to your cursor, sees your screen and helps you get things done. You can switch any time.</p>
+        </header>
+        <div class="sheet" role="radiogroup" aria-labelledby="pick-title"></div>
+        <footer class="pick__footer">
+          <p class="pick__hint">Click a sticker to peel it off.</p>
+          <button type="button" class="button button--primary" data-action="continue" disabled>Pick a buddy</button>
+        </footer>
+      </section>
+
+      <section class="meet" aria-labelledby="meet-title" hidden>
+        <div class="setup__buddy">
+          <div class="bubble setup__bubble" aria-live="polite">
+            <span class="bubble__name"></span>
+            <p class="meet__say"></p>
+          </div>
+          <img class="sticker meet__sticker" alt="" hidden />
+        </div>
+
+        <form class="meet__form">
+          <h1 id="meet-title" class="setup__title">Let's get to know each other.</h1>
+          <label class="meet__label" for="meet-name">What should I call you?</label>
+          <input id="meet-name" class="meet__input" type="text" maxlength="40" autocomplete="given-name" spellcheck="false" placeholder="Your first name" />
+          <p class="meet__label" id="meet-use-label">What will we do most together?</p>
+          <div class="meet__uses" role="radiogroup" aria-labelledby="meet-use-label">
+            <button type="button" class="meet__use" role="radio" aria-checked="false" data-use="study">Studying</button>
+            <button type="button" class="meet__use" role="radio" aria-checked="false" data-use="code">Coding</button>
+            <button type="button" class="meet__use" role="radio" aria-checked="false" data-use="design">Design</button>
+            <button type="button" class="meet__use" role="radio" aria-checked="false" data-use="work">Email &amp; docs</button>
+            <button type="button" class="meet__use" role="radio" aria-checked="false" data-use="everything">A bit of everything</button>
+          </div>
+          <footer class="setup__footer">
+            <button type="submit" class="button button--primary" data-action="meet-done">Continue</button>
+          </footer>
+        </form>
+      </section>
+
+      <section class="setup" aria-labelledby="setup-title" hidden>
+        <div class="setup__buddy">
+          <div class="bubble setup__bubble" aria-live="polite">
+            <span class="bubble__name"></span>
+            <p class="setup__say"></p>
+          </div>
+          <img class="sticker setup__sticker" alt="" hidden />
+          <button type="button" class="button button--quiet setup__switch" data-action="switch">Switch buddy</button>
+        </div>
+
+        <div class="setup__steps">
+          <h1 id="setup-title" class="setup__title">A minute of setup.</h1>
+          <div class="setup__progress" role="progressbar" aria-label="Setup" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><i></i><i></i><i></i></div>
+          <ol class="slips">
+            <li class="slip" data-step="microphone">
+              <span class="slip__icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+              </span>
+              <div class="slip__body">
+                <h2>Microphone</h2>
+                <p>So your buddy can hear you. It listens only while you hold the keys.</p>
+                <!-- Once it's allowed: say something, and watch it hear you (or learn now that it can't). -->
+                <div class="mic-test">
+                  <div class="mic-test__meter" aria-hidden="true"></div>
+                  <p class="mic-test__status" aria-live="polite"></p>
+                </div>
+                <div class="slip__actions"></div>
+              </div>
+              <span class="stamp" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" /></svg>Done</span>
+            </li>
+            <li class="slip" data-step="accessibility" data-mac-only>
+              <span class="slip__icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h1m3 0h1m3 0h1m3 0h.5M7 14h10" /></svg>
+              </span>
+              <div class="slip__body">
+                <h2>Hotkey</h2>
+                <p>So Wiser notices when you hold these two keys. Nothing else you type is read.</p>
+                <div class="keys keys--inline" data-push-to-talk aria-label="The hotkey"></div>
+                <div class="hold-meter hold-meter--slip" aria-hidden="true"></div>
+                <p class="slip__hint">Turn on <strong>Wiser</strong>. Already on? Remove it (<strong>−</strong>) and add it back (<strong>+</strong>).</p>
+                <div class="slip__actions"></div>
+              </div>
+              <span class="stamp" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" /></svg>Done</span>
+            </li>
+            <li class="slip" data-step="screen" data-mac-only>
+              <span class="slip__icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2.5" /><path d="M9 21h6M12 17v4" /></svg>
+              </span>
+              <div class="slip__body">
+                <h2>Screen</h2>
+                <p>So it sees what you're asking about. Only when you ask, deleted within two minutes.</p>
+                <p class="slip__hint">Turn on <strong>Wiser</strong>, then restart it. macOS needs a restart for this one. Already on? Remove it with <strong>−</strong>, add it back with <strong>+</strong>.</p>
+                <div class="slip__actions"></div>
+              </div>
+              <span class="stamp" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" /></svg>Done</span>
+            </li>
+          </ol>
+          <footer class="setup__footer">
+            <button type="button" class="button button--primary" data-action="finish" disabled>Take the 60-second tour</button>
+          </footer>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./onboarding.ts"></script>
+  </body>
+</html>

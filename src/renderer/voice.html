@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- connect-src covers the Wiser server, live dictation's websocket and the dev server. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; connect-src 'self' https: wss: ws://localhost:*; media-src 'self' blob: mediastream:"
+    />
+    <title>Wiser voice</title>
+  </head>
+  <body>
+    <script type="module" src="./voice.ts"></script>
+  </body>
+</html>
