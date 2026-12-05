@@ -530,6 +530,69 @@ export const DASHBOARD_OPEN_SETTINGS_CHANNEL = 'dashboard:open-settings'
 /** Main → Hub: show the Scrapbook (the menu bar's Open Scrapbook). */
 export const DASHBOARD_OPEN_SCRAPBOOK_CHANNEL = 'dashboard:open-scrapbook'
 export const DASHBOARD_OPEN_STUDY_CHANNEL = 'dashboard:open-study'
+export const STUDY_QUIZ_GENERATE_CHANNEL = 'study:quiz-generate'
+export const STUDY_QUIZ_SUBMIT_CHANNEL = 'study:quiz-submit'
+export const STUDY_QUIZ_INSIGHTS_CHANNEL = 'study:quiz-insights'
+
+export type QuizDifficulty = 'easy' | 'medium' | 'hard'
+
+export interface StudyQuizQuestion {
+  id: string
+  difficulty: QuizDifficulty
+  kind: 'mcq' | 'short'
+  prompt: string
+  options?: string[]
+  correctAnswer: string
+  explanation: string
+  concept: string
+  prerequisite?: string
+}
+
+export type StudyQuizGenerateResult =
+  | { ok: true; materialId: string; materialTitle: string; questions: StudyQuizQuestion[] }
+  | { ok: false; error: string }
+
+export interface StudyQuizAnswerRecord {
+  questionId: string
+  difficulty: QuizDifficulty
+  kind: 'mcq' | 'short'
+  prompt: string
+  concept: string
+  prerequisite?: string
+  correctAnswer: string
+  userAnswer: string
+  isCorrect: boolean
+}
+
+export interface StudyQuizGapAnalysis {
+  materialId: string
+  materialTitle: string
+  score: number
+  total: number
+  peakDifficulty: QuizDifficulty
+  weakConcepts: string[]
+  missingPrerequisites: string[]
+  gapSummary: string
+  revisionRecommendations: string[]
+  completedAt: number
+}
+
+export interface TopicMasterySummary {
+  topic: string
+  attempts: number
+  correct: number
+  accuracy: number
+  currentDifficulty: QuizDifficulty
+  weakConcepts: string[]
+  missingPrerequisites: string[]
+  lastReviewedAt: number
+}
+
+export interface QuizInsightsSnapshot {
+  recentAttempts: StudyQuizGapAnalysis[]
+  topics: TopicMasterySummary[]
+  weakConcepts: string[]
+}
 /** Hub window ↔ main: Wiser's second-brain Scraps pinboard & Daily Thread. */
 export const DASHBOARD_SCRAPS_LIST_CHANNEL = 'dashboard:scraps-list'
 export const DASHBOARD_SCRAPS_ADD_CHANNEL = 'dashboard:scraps-add'
@@ -713,6 +776,14 @@ export interface WiserDashboardBridge {
   ingestStudyUrl(url: string): Promise<StudyIngestResult>
   removeStudyMaterial(id: string): Promise<StudyMaterialSummary[]>
   onStudyChanged(listener: () => void): () => void
+  generateStudyQuiz(materialId: string): Promise<StudyQuizGenerateResult>
+  submitStudyQuiz(input: {
+    materialId: string
+    materialTitle: string
+    answers: StudyQuizAnswerRecord[]
+    peakDifficulty: QuizDifficulty
+  }): Promise<StudyQuizGapAnalysis>
+  listQuizInsights(): Promise<QuizInsightsSnapshot>
   getSettings(): Promise<DashboardSettings>
   updateSettings(patch: DashboardSettingsPatch): Promise<DashboardSettings>
   openTour(): void

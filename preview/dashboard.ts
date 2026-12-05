@@ -414,7 +414,21 @@ const bridge: WiserDashboardBridge = {
     return () => void settingsListeners.delete(listener)
   },
   onOpenScrapbook: () => () => undefined,
-  onOpenStudy: () => () => undefined
+  onOpenStudy: () => () => undefined,
+  generateStudyQuiz: async () => ({ ok: false, error: 'Preview mode' }),
+  submitStudyQuiz: async (input) => ({
+    materialId: input.materialId,
+    materialTitle: input.materialTitle,
+    score: 0,
+    total: input.answers.length,
+    peakDifficulty: input.peakDifficulty,
+    weakConcepts: [],
+    missingPrerequisites: [],
+    gapSummary: 'Preview mode',
+    revisionRecommendations: [],
+    completedAt: Date.now()
+  }),
+  listQuizInsights: async () => ({ recentAttempts: [], topics: [], weakConcepts: [] })
 }
 ;(window as unknown as { wiserDashboard: WiserDashboardBridge }).wiserDashboard = bridge
 // For scripted screenshots: add an entry or open settings as the app would.

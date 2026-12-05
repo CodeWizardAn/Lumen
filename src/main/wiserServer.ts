@@ -480,6 +480,8 @@ export interface BuddyContext {
   studyVaultIndex?: Array<{ title: string; headline?: string }>
   /** Last few questions they asked (newest first), only when conversation memory is on. */
   recentQuestions?: Array<{ at: number; question: string }>
+  /** Weak concepts flagged from past adaptive quizzes so Wiser can reinforce them. */
+  weakConcepts?: string[]
 }
 
 export interface ServerMorningThread {

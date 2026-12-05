@@ -24,6 +24,9 @@ import {
   STUDY_INGEST_URL_CHANNEL,
   STUDY_REMOVE_CHANNEL,
   STUDY_CHANGED_CHANNEL,
+  STUDY_QUIZ_GENERATE_CHANNEL,
+  STUDY_QUIZ_SUBMIT_CHANNEL,
+  STUDY_QUIZ_INSIGHTS_CHANNEL,
   DASHBOARD_SCRAPS_AUDIO_CHANNEL,
   DASHBOARD_RECAP_NOW_CHANNEL,
   DASHBOARD_REMINDER_NOW_CHANNEL,
@@ -392,6 +395,15 @@ const wiserDashboardBridge: WiserDashboardBridge = {
     const forward = (): void => listener()
     ipcRenderer.on(STUDY_CHANGED_CHANNEL, forward)
     return () => ipcRenderer.removeListener(STUDY_CHANGED_CHANNEL, forward)
+  },
+  generateStudyQuiz(materialId) {
+    return ipcRenderer.invoke(STUDY_QUIZ_GENERATE_CHANNEL, materialId)
+  },
+  submitStudyQuiz(input) {
+    return ipcRenderer.invoke(STUDY_QUIZ_SUBMIT_CHANNEL, input)
+  },
+  listQuizInsights() {
+    return ipcRenderer.invoke(STUDY_QUIZ_INSIGHTS_CHANNEL)
   },
   getSettings() {
     return ipcRenderer.invoke(DASHBOARD_SETTINGS_GET_CHANNEL)

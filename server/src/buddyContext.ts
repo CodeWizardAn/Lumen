@@ -51,6 +51,8 @@ export interface BuddyContext {
   studyVaultIndex?: Array<{ title: string; headline?: string }>
   /** Last few questions they asked (newest first), only when conversation memory is on. */
   recentQuestions?: Array<{ at: number; question: string }>
+  /** Weak concepts flagged from past adaptive quizzes so Wiser can reinforce them. */
+  weakConcepts?: string[]
 }
 
 /** How a walkthrough's step ended, as the app saw it. */
@@ -412,6 +414,11 @@ export function buddyContextPrompt(context: BuddyContext, now: number, recentAns
     lines.push(
       'Materials available in their Study Vault:',
       ...context.studyVaultIndex.map((m) => `- "${m.title}"${m.headline ? ` — ${m.headline}` : ''}`)
+    )
+  }
+  if (context.weakConcepts?.length) {
+    lines.push(
+      `Known weak concepts from their recent adaptive quizzes (reinforce these gently if relevant): ${context.weakConcepts.join(', ')}.`
     )
   }
   if (context.tutorMode) {

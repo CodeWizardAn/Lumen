@@ -43,11 +43,19 @@ import {
   STUDY_INGEST_URL_CHANNEL,
   STUDY_REMOVE_CHANNEL,
   STUDY_CHANGED_CHANNEL,
+  STUDY_QUIZ_GENERATE_CHANNEL,
+  STUDY_QUIZ_SUBMIT_CHANNEL,
+  STUDY_QUIZ_INSIGHTS_CHANNEL,
   type AddScrapInput,
   type AnswerCard,
   type DashboardSettings,
+  type QuizDifficulty,
+  type QuizInsightsSnapshot,
   type StudyIngestResult,
   type StudyMaterialSummary,
+  type StudyQuizAnswerRecord,
+  type StudyQuizGapAnalysis,
+  type StudyQuizGenerateResult,
   type DashboardSettingsPatch,
   type DashboardSnapshot,
   type HubChatResult,
@@ -98,6 +106,14 @@ export interface DashboardScrapsHost {
   ingestStudyUrl: (url: string) => Promise<StudyIngestResult>
   removeStudyMaterial: (id: string) => StudyMaterialSummary[]
   onStudyChanged: (listener: () => void) => () => void
+  generateStudyQuiz: (materialId: string) => Promise<StudyQuizGenerateResult>
+  submitStudyQuiz: (input: {
+    materialId: string
+    materialTitle: string
+    answers: StudyQuizAnswerRecord[]
+    peakDifficulty: QuizDifficulty
+  }) => Promise<StudyQuizGapAnalysis>
+  listQuizInsights: () => Promise<QuizInsightsSnapshot>
 }
 
 /**
@@ -279,6 +295,24 @@ export class DashboardWindow {
     })
     this.scrapsHost.onStudyChanged(() => {
       if (this.dashboardBrowserWindow && !this.dashboardBrowserWindow.isDestroyed()) this.dashboardBrowserWindow.webContents.send(STUDY_CHANGED_CHANNEL)
+    })
+    ipcMain.handle(STUDY_QUIZ_GENERATE_CHANNEL, (event, materialId: unknown) => {
+      if (!fromOwnWindow(event.sender)) throw new Error('Not the hub window')
+      return this.scrapsHost.generateStudyQuiz(typeof materialId === 'string' ? materialId : '')
+    })
+    ipcMain.handle(STUDY_QUIZ_SUBMIT_CHANNEL, (event, input: unknown) => {
+      if (!fromOwnWindow(event.sender)) throw new Error('Not the hub window')
+      const payload = input as {
+        materialId: string
+        materialTitle: string
+        answers: StudyQuizAnswerRecord[]
+        peakDifficulty: QuizDifficulty
+      }
+      return this.scrapsHost.submitStudyQuiz(payload)
+    })
+    ipcMain.handle(STUDY_QUIZ_INSIGHTS_CHANNEL, (event) => {
+      if (!fromOwnWindow(event.sender)) throw new Error('Not the hub window')
+      return this.scrapsHost.listQuizInsights()
     })
   }
 

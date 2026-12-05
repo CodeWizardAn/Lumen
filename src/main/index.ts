@@ -14,6 +14,7 @@ import { exportScraps } from './scrapExport'
 import { ScrapVault } from './scrapVault'
 import { ScrapStore } from './scrapStore'
 import { cleanStudyPreview, deriveStudyHeading, extractPdfText, extractPptxText, KnowledgeBaseStore, looksGarbledPdfText, type StudyMaterial } from './knowledgeBase'
+import { QuizStore } from './quizStore'
 import { chatHistory, conversationsOf, conversationSummary, lastCardOf } from '../shared/conversations'
 import { threadOf } from '../shared/activity'
 import { dictationExcerpts, type DictationExcerpt } from '../shared/dictationMemory'
@@ -493,6 +494,7 @@ function startWiser(): void {
   const activityLog = new ActivityLog({ filePath: join(app.getPath('userData'), 'activity.jsonl'), maxAgeMs: HISTORY_KEEP_MS[readHistoryKeepPreference()] ?? undefined })
   const scrapStore = new ScrapStore({ filePath: join(app.getPath('userData'), 'scraps.json') })
   const knowledgeBase = new KnowledgeBaseStore(join(app.getPath('userData'), 'knowledge-base.json'))
+  const quizStore = new QuizStore(join(app.getPath('userData'), 'study-quiz-history.json'))
   const summarizeStudyMaterial = (m: StudyMaterial) => ({
     id: m.id,
     title: deriveStudyHeading(m.text, m.title),
@@ -2528,6 +2530,7 @@ function startWiser(): void {
       ...(threadTurnsText ? { conversationContext: threadTurnsText } : {})
     })
     const studyVaultIndex = studySnippets.length ? [] : studyVaultIndexSummary()
+    const weakConcepts = quizStore.snapshot().weakConcepts
     const buddy = {
       buddy: readBuddyPreference(),
       name,
@@ -2540,7 +2543,8 @@ function startWiser(): void {
       ...recentQuestionsForQuestion(text),
       ...tutorModeForQuestion(),
       ...(studySnippets.length ? { studySnippets } : {}),
-      ...(studyVaultIndex.length ? { studyVaultIndex } : {})
+      ...(studyVaultIndex.length ? { studyVaultIndex } : {}),
+      ...(weakConcepts.length ? { weakConcepts } : {})
     }
     hubChat.isWaiting = true
     screenMarksChannel.open()
@@ -2738,7 +2742,96 @@ function startWiser(): void {
         knowledgeBase.remove(id)
         return knowledgeBase.list().map(summarizeStudyMaterial)
       },
-      onStudyChanged: (listener) => knowledgeBase.onChange(listener)
+      onStudyChanged: (listener) => knowledgeBase.onChange(listener),
+      generateStudyQuiz: async (materialId) => {
+        const material = knowledgeBase.list().find((m) => m.id === materialId)
+        if (!material) return { ok: false, error: 'Study material not found.' }
+        try {
+          const weakConcepts = quizStore.snapshot().weakConcepts
+          const response = await net.fetch(`${getWiserServerUrl()}/v1/study/quiz`, {
+            method: 'POST',
+            signal: AbortSignal.timeout(25_000),
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ title: material.title, text: material.text, weakConcepts })
+          })
+          const body = (await response.json().catch(() => null)) as {
+            questions?: Array<{
+              id: string
+              difficulty: 'easy' | 'medium' | 'hard'
+              kind: 'mcq' | 'short'
+              prompt: string
+              options?: string[]
+              correctAnswer: string
+              explanation: string
+              concept: string
+              prerequisite?: string
+            }>
+            error?: string | { message?: string }
+          } | null
+          if (!response.ok || !body?.questions?.length) {
+            const msg = typeof body?.error === 'string' ? body.error : body?.error?.message
+            return { ok: false, error: msg ?? 'Could not generate quiz.' }
+          }
+          return { ok: true, materialId: material.id, materialTitle: material.title, questions: body.questions }
+        } catch (error) {
+          return { ok: false, error: error instanceof Error ? error.message : 'Could not reach Wiser server.' }
+        }
+      },
+      submitStudyQuiz: async (input) => {
+        const score = input.answers.filter((a) => a.isCorrect).length
+        const fallbackWeak = Array.from(new Set(input.answers.filter((a) => !a.isCorrect).map((a) => a.concept).filter(Boolean)))
+        const fallbackPrereqs = Array.from(new Set(input.answers.filter((a) => !a.isCorrect).map((a) => a.prerequisite || '').filter(Boolean)))
+        let weakConcepts = fallbackWeak
+        let missingPrerequisites = fallbackPrereqs
+        let gapSummary =
+          score === input.answers.length
+            ? `Strong mastery of "${input.materialTitle}" across tested difficulty levels.`
+            : `Missed ${input.answers.length - score} of ${input.answers.length} questions, pointing to gaps in ${fallbackWeak.join(', ') || input.materialTitle}.`
+        let revisionRecommendations =
+          score === input.answers.length
+            ? [`You're ready for harder application problems on "${input.materialTitle}".`]
+            : [`Review ${fallbackWeak.join(', ') || input.materialTitle} in Study Vault.`]
+
+        try {
+          const response = await net.fetch(`${getWiserServerUrl()}/v1/study/quiz-analyze`, {
+            method: 'POST',
+            signal: AbortSignal.timeout(12_000),
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ materialTitle: input.materialTitle, answers: input.answers })
+          })
+          if (response.ok) {
+            const analyzed = (await response.json().catch(() => null)) as {
+              weakConcepts?: string[]
+              missingPrerequisites?: string[]
+              gapSummary?: string
+              revisionRecommendations?: string[]
+            } | null
+            if (analyzed?.weakConcepts) weakConcepts = analyzed.weakConcepts
+            if (analyzed?.missingPrerequisites) missingPrerequisites = analyzed.missingPrerequisites
+            if (analyzed?.gapSummary) gapSummary = analyzed.gapSummary
+            if (analyzed?.revisionRecommendations?.length) revisionRecommendations = analyzed.revisionRecommendations
+          }
+        } catch {
+          // use deterministic fallback analysis
+        }
+
+        const result = {
+          materialId: input.materialId,
+          materialTitle: input.materialTitle,
+          score,
+          total: input.answers.length,
+          peakDifficulty: input.peakDifficulty,
+          weakConcepts,
+          missingPrerequisites,
+          gapSummary,
+          revisionRecommendations,
+          completedAt: Date.now()
+        }
+        quizStore.recordAttempt(result, input.answers)
+        log(`study quiz completed (${score}/${input.answers.length}, peak ${input.peakDifficulty}) for "${input.materialTitle}"`)
+        return result
+      },
+      listQuizInsights: async () => quizStore.snapshot()
     }
   )
   openHubWindow = () => dashboardWindow.show(false)

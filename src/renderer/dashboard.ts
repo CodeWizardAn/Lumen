@@ -3,7 +3,22 @@ import './cards.css'
 import './dashboard.css'
 import { CARD_KIND_NAMES, cardPlainText, groupByDay, matchesFilter, matchesSearch, threadOf, threadsOf, wordCount, type ActivityEntry, type ActivityFilter } from '../shared/activity'
 import { conversationTitle } from '../shared/conversations'
-import type { AnswerCard, DashboardSettings, DashboardSettingsPatch, DashboardSnapshot, ProfileUse, ScrapsSnapshot, StudyMaterialSummary, ThemePreference, WiserDashboardBridge } from '../shared/ipc'
+import type {
+  AnswerCard,
+  DashboardSettings,
+  DashboardSettingsPatch,
+  DashboardSnapshot,
+  ProfileUse,
+  QuizDifficulty,
+  QuizInsightsSnapshot,
+  ScrapsSnapshot,
+  StudyMaterialSummary,
+  StudyQuizAnswerRecord,
+  StudyQuizGapAnalysis,
+  StudyQuizQuestion,
+  ThemePreference,
+  WiserDashboardBridge
+} from '../shared/ipc'
 import { linkSite, matchesScrapSearch, SCRAP_CATEGORIES, SCRAP_CATEGORY_META, scrapSignature, type ScrapCategory, type ScrapItem } from '../shared/scraps'
 import { ENGLISH_VOICES } from '../shared/voices'
 import { buddyById } from './buddies'
@@ -104,6 +119,86 @@ let studyMaterials: StudyMaterialSummary[] = []
 let studyStatus: { kind: 'info' | 'error'; text: string } | null = null
 let isStudyBusy = false
 let selectedStudyFolderDate: string | null = null
+let quizInsights: QuizInsightsSnapshot = { recentAttempts: [], topics: [], weakConcepts: [] }
+
+interface ActiveQuizSession {
+  materialId: string
+  materialTitle: string
+  loading: boolean
+  error?: string
+  pool: StudyQuizQuestion[]
+  usedIds: Set<string>
+  currentQuestion: StudyQuizQuestion | null
+  currentDifficulty: QuizDifficulty
+  peakDifficulty: QuizDifficulty
+  answers: StudyQuizAnswerRecord[]
+  lastFeedback: { isCorrect: boolean; explanation: string; nextDifficulty: QuizDifficulty } | null
+  submitting: boolean
+  analysis: StudyQuizGapAnalysis | null
+}
+let activeQuiz: ActiveQuizSession | null = null
+
+const DIFFICULTY_RANK: Record<QuizDifficulty, number> = { easy: 1, medium: 2, hard: 3 }
+
+function pickNextAdaptiveQuestion(pool: readonly StudyQuizQuestion[], usedIds: Set<string>, target: QuizDifficulty): StudyQuizQuestion | null {
+  const remaining = pool.filter((q) => !usedIds.has(q.id))
+  if (remaining.length === 0) return null
+  const exact = remaining.find((q) => q.difficulty === target)
+  if (exact) return exact
+  // Fallback to closest difficulty
+  const sorted = [...remaining].sort(
+    (a, b) => Math.abs(DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[target]) - Math.abs(DIFFICULTY_RANK[b.difficulty] - DIFFICULTY_RANK[target])
+  )
+  return sorted[0] ?? null
+}
+
+function stepDifficulty(current: QuizDifficulty, isCorrect: boolean): QuizDifficulty {
+  if (isCorrect) return current === 'easy' ? 'medium' : 'hard'
+  return current === 'hard' ? 'medium' : 'easy'
+}
+
+function evaluateShortAnswer(userAnswer: string, expected: string): boolean {
+  const cleanUser = userAnswer.toLowerCase().trim()
+  const cleanExpected = expected.toLowerCase().trim()
+  if (!cleanUser) return false
+  if (cleanUser === cleanExpected || cleanExpected.includes(cleanUser) || cleanUser.includes(cleanExpected)) return true
+  const tokens = cleanExpected.split(/[^a-z0-9]+/).filter((t) => t.length >= 3)
+  if (tokens.length === 0) return false
+  const hits = tokens.filter((t) => cleanUser.includes(t)).length
+  return hits / tokens.length >= 0.45
+}
+
+async function startStudyQuiz(materialId: string, materialTitle: string): Promise<void> {
+  activeQuiz = {
+    materialId,
+    materialTitle,
+    loading: true,
+    pool: [],
+    usedIds: new Set(),
+    currentQuestion: null,
+    currentDifficulty: 'easy',
+    peakDifficulty: 'easy',
+    answers: [],
+    lastFeedback: null,
+    submitting: false,
+    analysis: null
+  }
+  if (hubMode === 'study') renderStudyVault()
+  const res = await bridge.generateStudyQuiz(materialId)
+  if (!activeQuiz || activeQuiz.materialId !== materialId) return
+  activeQuiz.loading = false
+  if (!res.ok) {
+    activeQuiz.error = res.error
+  } else {
+    activeQuiz.pool = res.questions
+    activeQuiz.currentQuestion = pickNextAdaptiveQuestion(res.questions, activeQuiz.usedIds, 'easy')
+    if (activeQuiz.currentQuestion) {
+      activeQuiz.currentDifficulty = activeQuiz.currentQuestion.difficulty
+      activeQuiz.peakDifficulty = activeQuiz.currentQuestion.difficulty
+    }
+  }
+  if (hubMode === 'study') renderStudyVault()
+}
 /** `chat`: one conversation open as a chat (chatThreadId), to carry on from the Hub. */
 let hubMode: 'scraps' | 'study' | 'activity' | 'chat' = 'activity'
 let scrapFilter: 'all' | ScrapCategory = 'all'
@@ -2084,6 +2179,7 @@ function renderStudyVault(): void {
     renderStudyVault()
     let added = 0
     let lastError = ''
+    let lastAddedMaterial: StudyMaterialSummary | null = null
     for (const file of Array.from(files)) {
       const base64 = await new Promise<string>((resolve) => {
         const reader = new FileReader()
@@ -2095,14 +2191,20 @@ function renderStudyVault(): void {
         reader.readAsDataURL(file)
       })
       const res = await bridge.ingestStudyFile({ fileName: file.name, base64 })
-      if (res.ok) added += 1
-      else lastError = `${file.name}: ${res.error}`
+      if (res.ok) {
+        added += 1
+        lastAddedMaterial = res.material
+      } else lastError = `${file.name}: ${res.error}`
     }
     studyMaterials = await bridge.listStudyMaterials()
     isStudyBusy = false
     studyStatus = lastError
       ? { kind: 'error', text: added > 0 ? `Added ${added} file(s). ${lastError}` : lastError }
       : { kind: 'info', text: `Added ${added} study material${added === 1 ? '' : 's'} to your Knowledge Base.` }
+    if (lastAddedMaterial) {
+      selectedStudyFolderDate = new Date(lastAddedMaterial.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+      void startStudyQuiz(lastAddedMaterial.id, lastAddedMaterial.title)
+    }
     render()
   }
 
@@ -2144,6 +2246,8 @@ function renderStudyVault(): void {
       if (res.ok) {
         urlInput.value = ''
         studyStatus = { kind: 'info', text: `Ingested "${res.material.title}" (${res.material.chunkCount} chunks).` }
+        selectedStudyFolderDate = new Date(res.material.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+        void startStudyQuiz(res.material.id, res.material.title)
       } else {
         studyStatus = { kind: 'error', text: res.error }
       }
@@ -2155,6 +2259,196 @@ function renderStudyVault(): void {
   wrap.append(dropzone, urlForm)
   if (studyStatus) {
     wrap.append(text('p', `study-status ${studyStatus.kind === 'error' ? 'is-error' : ''}`, studyStatus.text))
+  }
+
+  // 2b. Adaptive Quiz & Knowledge-Gap Runner (auto-started on upload or via Quiz button)
+  if (activeQuiz) {
+    const qBox = element('section', 'study-quiz-card')
+    const qHead = element('div', 'study-quiz-card__head')
+    const diffBadge = text('span', `study-quiz-badge study-quiz-badge--${activeQuiz.currentDifficulty}`, activeQuiz.currentDifficulty.toUpperCase())
+    const closeQuiz = element('button', 'button-pill')
+    closeQuiz.type = 'button'
+    closeQuiz.textContent = 'Close'
+    closeQuiz.addEventListener('click', () => {
+      activeQuiz = null
+      renderStudyVault()
+    })
+    qHead.append(
+      text('h3', 'study-quiz-card__title', `Adaptive Quiz · ${activeQuiz.materialTitle}`),
+      diffBadge,
+      closeQuiz
+    )
+    qBox.append(qHead)
+
+    if (activeQuiz.loading) {
+      qBox.append(text('p', 'study-quiz-card__sub', 'Generating adaptive questions from your notes (starting Easy)…'))
+    } else if (activeQuiz.error) {
+      qBox.append(text('p', 'study-status is-error', activeQuiz.error))
+    } else if (activeQuiz.analysis) {
+      const a = activeQuiz.analysis
+      qBox.append(
+        text('p', 'study-quiz-card__score', `Score: ${a.score}/${a.total} · Peak Difficulty: ${a.peakDifficulty.toUpperCase()}`),
+        text('p', 'study-quiz-card__summary', a.gapSummary)
+      )
+      if (a.weakConcepts.length) {
+        const weakRow = element('div', 'study-gap-pills')
+        weakRow.append(text('strong', '', 'Weak concepts: '))
+        a.weakConcepts.forEach((c) => weakRow.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+        qBox.append(weakRow)
+      }
+      if (a.missingPrerequisites.length) {
+        const preRow = element('div', 'study-gap-pills')
+        preRow.append(text('strong', '', 'Missing prerequisites: '))
+        a.missingPrerequisites.forEach((p) => preRow.append(text('span', 'study-gap-pill study-gap-pill--prereq', p)))
+        qBox.append(preRow)
+      }
+      if (a.revisionRecommendations.length) {
+        const recList = element('ul', 'study-gap-recs')
+        a.revisionRecommendations.forEach((r) => {
+          const li = document.createElement('li')
+          li.textContent = r
+          recList.append(li)
+        })
+        qBox.append(recList)
+      }
+      const actionsRow = element('div', 'study-quiz-card__actions')
+      const reviewChatBtn = element('button', 'button-pill button-pill--primary')
+      reviewChatBtn.type = 'button'
+      reviewChatBtn.textContent = 'Review gaps in Chat'
+      reviewChatBtn.addEventListener('click', () => {
+        openChat(null)
+        chatInput.value = `Using "${a.materialTitle}", help me close my gaps in: ${a.weakConcepts.join(', ') || a.gapSummary}`
+        fitChatInput()
+        chatInput.focus()
+      })
+      const retakeBtn = element('button', 'button-pill')
+      retakeBtn.type = 'button'
+      retakeBtn.textContent = 'Retake Quiz'
+      retakeBtn.addEventListener('click', () => void startStudyQuiz(a.materialId, a.materialTitle))
+      actionsRow.append(reviewChatBtn, retakeBtn)
+      qBox.append(actionsRow)
+    } else if (activeQuiz.submitting) {
+      qBox.append(text('p', 'study-quiz-card__sub', 'Analyzing quiz performance and diagnosing knowledge gaps…'))
+    } else if (activeQuiz.currentQuestion) {
+      const q = activeQuiz.currentQuestion
+      const stepNum = activeQuiz.answers.length + (activeQuiz.lastFeedback ? 0 : 1)
+      const maxSteps = Math.min(4, activeQuiz.pool.length)
+      qBox.append(
+        text('span', 'study-quiz-card__step', `Question ${stepNum} of ${maxSteps} · Concept: ${q.concept}`),
+        text('p', 'study-quiz-card__prompt', q.prompt)
+      )
+
+      const recordAnswer = (userAnswer: string, isCorrect: boolean): void => {
+        if (!activeQuiz || !activeQuiz.currentQuestion || activeQuiz.lastFeedback) return
+        const cur = activeQuiz.currentQuestion
+        activeQuiz.usedIds.add(cur.id)
+        activeQuiz.answers.push({
+          questionId: cur.id,
+          difficulty: cur.difficulty,
+          kind: cur.kind,
+          prompt: cur.prompt,
+          concept: cur.concept,
+          ...(cur.prerequisite ? { prerequisite: cur.prerequisite } : {}),
+          correctAnswer: cur.correctAnswer,
+          userAnswer,
+          isCorrect
+        })
+        const nextDiff = stepDifficulty(activeQuiz.currentDifficulty, isCorrect)
+        activeQuiz.currentDifficulty = nextDiff
+        if (DIFFICULTY_RANK[nextDiff] > DIFFICULTY_RANK[activeQuiz.peakDifficulty]) {
+          activeQuiz.peakDifficulty = nextDiff
+        }
+        activeQuiz.lastFeedback = {
+          isCorrect,
+          explanation: cur.explanation || `Answer: ${cur.correctAnswer}`,
+          nextDifficulty: nextDiff
+        }
+        renderStudyVault()
+      }
+
+      if (!activeQuiz.lastFeedback) {
+        if (q.kind === 'mcq' && q.options?.length) {
+          const opts = element('div', 'study-quiz-options')
+          q.options.forEach((opt) => {
+            const btn = element('button', 'study-quiz-option')
+            btn.type = 'button'
+            btn.textContent = opt
+            btn.addEventListener('click', () => {
+              const ok = opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()
+              recordAnswer(opt, ok)
+            })
+            opts.append(btn)
+          })
+          qBox.append(opts)
+        } else {
+          const shortForm = element('form', 'study-quiz-short')
+          const input = document.createElement('input')
+          input.type = 'text'
+          input.className = 'study-url-form__input'
+          input.placeholder = 'Type your concise answer…'
+          const submitBtn = element('button', 'button-pill button-pill--primary')
+          submitBtn.type = 'submit'
+          submitBtn.textContent = 'Check answer'
+          shortForm.addEventListener('submit', (e) => {
+            e.preventDefault()
+            const val = input.value.trim()
+            if (!val) return
+            recordAnswer(val, evaluateShortAnswer(val, q.correctAnswer))
+          })
+          shortForm.append(input, submitBtn)
+          qBox.append(shortForm)
+        }
+      } else {
+        const fb = activeQuiz.lastFeedback
+        const fbBox = element('div', `study-quiz-feedback ${fb.isCorrect ? 'is-correct' : 'is-wrong'}`)
+        fbBox.append(
+          text(
+            'strong',
+            '',
+            fb.isCorrect
+              ? `Correct! Difficulty adapted → ${fb.nextDifficulty.toUpperCase()}`
+              : `Not quite — Difficulty adapted → ${fb.nextDifficulty.toUpperCase()}`
+          ),
+          text('p', '', fb.explanation)
+        )
+        const isLast = activeQuiz.answers.length >= maxSteps
+        const nextBtn = element('button', 'button-pill button-pill--primary')
+        nextBtn.type = 'button'
+        nextBtn.textContent = isLast ? 'Finish & Analyze Gaps' : 'Next Question'
+        nextBtn.addEventListener('click', () => {
+          if (!activeQuiz) return
+          if (isLast) {
+            activeQuiz.submitting = true
+            activeQuiz.lastFeedback = null
+            renderStudyVault()
+            void bridge
+              .submitStudyQuiz({
+                materialId: activeQuiz.materialId,
+                materialTitle: activeQuiz.materialTitle,
+                answers: activeQuiz.answers,
+                peakDifficulty: activeQuiz.peakDifficulty
+              })
+              .then(async (analysis) => {
+                if (activeQuiz) {
+                  activeQuiz.submitting = false
+                  activeQuiz.analysis = analysis
+                }
+                quizInsights = await bridge.listQuizInsights()
+                renderStudyVault()
+              })
+          } else {
+            const nextQ = pickNextAdaptiveQuestion(activeQuiz.pool, activeQuiz.usedIds, activeQuiz.currentDifficulty)
+            activeQuiz.currentQuestion = nextQ
+            if (nextQ) activeQuiz.currentDifficulty = nextQ.difficulty
+            activeQuiz.lastFeedback = null
+            renderStudyVault()
+          }
+        })
+        fbBox.append(nextBtn)
+        qBox.append(fbBox)
+      }
+    }
+    wrap.append(qBox)
   }
 
   // 3. Ingested Knowledge Base Materials List
@@ -2259,13 +2553,17 @@ function renderStudyVault(): void {
           fitChatInput()
           chatInput.focus()
         })
+        const quizBtn = element('button', 'scrap-card__ask')
+        quizBtn.type = 'button'
+        quizBtn.textContent = 'Quiz'
+        quizBtn.addEventListener('click', () => void startStudyQuiz(m.id, m.title))
         const removeBtn = iconButton('trash', 'Remove from Study Vault', () => {
           void bridge.removeStudyMaterial(m.id).then((list) => {
             studyMaterials = list
             render()
           })
         }, true)
-        tools.append(askBtn, removeBtn)
+        tools.append(askBtn, quizBtn, removeBtn)
         card.append(head, title, headline, tools)
         grid.append(card)
       }
@@ -2300,6 +2598,28 @@ function renderStudyVault(): void {
       panel.append(panelHead, grid, dropAskZone)
       wrap.append(panel)
     }
+  }
+
+  // 4. Persisted Knowledge Gaps & Topic Mastery Summary
+  if (quizInsights.topics.length > 0) {
+    const gaps = element('section', 'study-gaps')
+    gaps.append(text('h3', 'study-gaps__title', 'Knowledge Gaps & Mastery'))
+    const topicGrid = element('div', 'study-gaps__grid')
+    quizInsights.topics.slice(0, 6).forEach((t) => {
+      const item = element('div', 'study-gap-card')
+      item.append(
+        text('strong', 'study-gap-card__topic', t.topic),
+        text('span', 'study-gap-card__stats', `${t.accuracy}% mastery · ${t.attempts} questions · Level: ${t.currentDifficulty.toUpperCase()}`)
+      )
+      if (t.weakConcepts.length) {
+        const pills = element('div', 'study-gap-pills')
+        t.weakConcepts.slice(0, 3).forEach((c) => pills.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+        item.append(pills)
+      }
+      topicGrid.append(item)
+    })
+    gaps.append(topicGrid)
+    wrap.append(gaps)
   }
 
   listElement.replaceChildren(wrap)
@@ -3141,16 +3461,18 @@ async function maybeRefreshThreadInBackground(): Promise<void> {
 }
 
 async function load(): Promise<void> {
-  const [freshSnapshot, freshSettings, freshScraps, freshStudy] = await Promise.all([
+  const [freshSnapshot, freshSettings, freshScraps, freshStudy, freshQuizInsights] = await Promise.all([
     bridge.list(),
     bridge.getSettings(),
     bridge.listScraps(),
-    bridge.listStudyMaterials().catch(() => [])
+    bridge.listStudyMaterials().catch(() => []),
+    bridge.listQuizInsights().catch(() => ({ recentAttempts: [], topics: [], weakConcepts: [] }))
   ])
   snapshot = freshSnapshot
   settings = withDefaults(freshSettings)
   scrapsSnapshot = freshScraps
   studyMaterials = freshStudy
+  quizInsights = freshQuizInsights
   setMotionPreference(settings.motion)
   applyThemePreference(settings.theme)
   render()
