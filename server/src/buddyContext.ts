@@ -53,6 +53,15 @@ export interface BuddyContext {
   recentQuestions?: Array<{ at: number; question: string }>
   /** Weak concepts flagged from past adaptive quizzes so Wiser can reinforce them. */
   weakConcepts?: string[]
+  /** Completed quizzes (newest first) so Wiser can answer directly when asked about past quiz results. */
+  quizHistory?: Array<{
+    title: string
+    scorePercent: number
+    correct: number
+    total: number
+    at: number
+    weakConcepts?: string[]
+  }>
 }
 
 /** How a walkthrough's step ended, as the app saw it. */
@@ -207,7 +216,64 @@ export function parseBuddyContext(value: unknown): BuddyContext | null {
         }))
         .filter((item) => item.title && item.snippet)
     : []
-  return buddy || name || use || memories.length || scraps.length || dictations.length || canKeepScraps || walkthrough || tutorMode || studySnippets.length
+  const studyVaultIndex = Array.isArray(input['studyVaultIndex'])
+    ? input['studyVaultIndex']
+        .filter((item): item is { title: string; headline?: string } => Boolean(item) && typeof item.title === 'string')
+        .slice(0, 12)
+        .map((item) => ({
+          title: item.title.trim().slice(0, 100),
+          ...(typeof item.headline === 'string' && item.headline.trim() ? { headline: item.headline.trim().slice(0, 140) } : {})
+        }))
+        .filter((item) => item.title)
+    : []
+  const weakConcepts = Array.isArray(input['weakConcepts'])
+    ? input['weakConcepts']
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 12)
+        .map((item) => item.trim().slice(0, 80))
+    : []
+  const quizHistory = Array.isArray(input['quizHistory'])
+    ? input['quizHistory']
+        .filter(
+          (item): item is NonNullable<BuddyContext['quizHistory']>[number] =>
+            Boolean(item) &&
+            typeof item.title === 'string' &&
+            typeof item.scorePercent === 'number' &&
+            typeof item.correct === 'number' &&
+            typeof item.total === 'number' &&
+            typeof item.at === 'number'
+        )
+        .slice(0, 12)
+        .map((item) => ({
+          title: item.title.trim().slice(0, 100),
+          scorePercent: item.scorePercent,
+          correct: item.correct,
+          total: item.total,
+          at: item.at,
+          ...(Array.isArray(item.weakConcepts)
+            ? {
+                weakConcepts: item.weakConcepts
+                  .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+                  .slice(0, 5)
+                  .map((c) => c.trim().slice(0, 80))
+              }
+            : {})
+        }))
+        .filter((item) => item.title)
+    : []
+  return buddy ||
+    name ||
+    use ||
+    memories.length ||
+    scraps.length ||
+    dictations.length ||
+    canKeepScraps ||
+    walkthrough ||
+    tutorMode ||
+    studySnippets.length ||
+    studyVaultIndex.length ||
+    weakConcepts.length ||
+    quizHistory.length
     ? {
         buddy,
         name,
@@ -220,7 +286,10 @@ export function parseBuddyContext(value: unknown): BuddyContext | null {
         ...(conversationCount !== null ? { conversationCount } : {}),
         ...(walkthrough ? { walkthrough } : {}),
         ...(tutorMode ? { tutorMode: true as const } : {}),
-        ...(studySnippets.length ? { studySnippets } : {})
+        ...(studySnippets.length ? { studySnippets } : {}),
+        ...(studyVaultIndex.length ? { studyVaultIndex } : {}),
+        ...(weakConcepts.length ? { weakConcepts } : {}),
+        ...(quizHistory.length ? { quizHistory } : {})
       }
     : null
 }
@@ -414,6 +483,15 @@ export function buddyContextPrompt(context: BuddyContext, now: number, recentAns
     lines.push(
       'Materials available in their Study Vault:',
       ...context.studyVaultIndex.map((m) => `- "${m.title}"${m.headline ? ` — ${m.headline}` : ''}`)
+    )
+  }
+  if (context.quizHistory?.length) {
+    lines.push(
+      `Quizzes they have completed so far (${context.quizHistory.length}, newest first — answer directly with this list when they ask which quizzes they took, their scores, or weak areas; do not ask to open the UI instead):`,
+      ...context.quizHistory.map((q) => {
+        const weak = q.weakConcepts?.length ? ` · weak: ${q.weakConcepts.join(', ')}` : ''
+        return `- ${timeAgo(Math.max(0, now - q.at))}: "${q.title}" — ${q.correct}/${q.total} (${q.scorePercent}%)${weak}`
+      })
     )
   }
   if (context.weakConcepts?.length) {

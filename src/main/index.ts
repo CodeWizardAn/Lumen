@@ -589,6 +589,31 @@ function startWiser(): void {
       .list()
       .slice(0, 12)
       .map((m) => ({ title: m.title, ...(m.headline ? { headline: m.headline } : {}) }))
+  const quizHistoryForQuestion = (): {
+    quizHistory?: Array<{
+      title: string
+      scorePercent: number
+      correct: number
+      total: number
+      at: number
+      weakConcepts?: string[]
+    }>
+    weakConcepts?: string[]
+  } => {
+    const snap = quizStore.snapshot()
+    const quizHistory = snap.recentAttempts.slice(0, 12).map((a) => ({
+      title: a.materialTitle,
+      scorePercent: a.total > 0 ? Math.round((a.score / a.total) * 100) : 0,
+      correct: a.score,
+      total: a.total,
+      at: a.completedAt,
+      ...(a.weakConcepts.length ? { weakConcepts: a.weakConcepts.slice(0, 5) } : {})
+    }))
+    return {
+      ...(quizHistory.length ? { quizHistory } : {}),
+      ...(snap.weakConcepts.length ? { weakConcepts: snap.weakConcepts } : {})
+    }
+  }
   /** Their past conversations, newest first, while they let Wiser remember them: none otherwise. */
   const rememberedConversations = (): ReturnType<typeof conversationsOf> =>
     readConversationMemoryPreference() === 'on' ? conversationsOf(activityLog.list()).slice(0, MAX_REMEMBERED_CONVERSATIONS) : []
@@ -1305,6 +1330,7 @@ function startWiser(): void {
       ...conversationCountForQuestion(),
       ...walkthroughForQuestion(),
       ...tutorModeForQuestion(),
+      ...quizHistoryForQuestion(),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
     }
     // The next step needs the screenshot and its map, not the window's text, tabs and other windows, which are the
@@ -2530,7 +2556,6 @@ function startWiser(): void {
       ...(threadTurnsText ? { conversationContext: threadTurnsText } : {})
     })
     const studyVaultIndex = studySnippets.length ? [] : studyVaultIndexSummary()
-    const weakConcepts = quizStore.snapshot().weakConcepts
     const buddy = {
       buddy: readBuddyPreference(),
       name,
@@ -2542,9 +2567,9 @@ function startWiser(): void {
       ...conversationCountForQuestion(),
       ...recentQuestionsForQuestion(text),
       ...tutorModeForQuestion(),
+      ...quizHistoryForQuestion(),
       ...(studySnippets.length ? { studySnippets } : {}),
-      ...(studyVaultIndex.length ? { studyVaultIndex } : {}),
-      ...(weakConcepts.length ? { weakConcepts } : {})
+      ...(studyVaultIndex.length ? { studyVaultIndex } : {})
     }
     hubChat.isWaiting = true
     screenMarksChannel.open()
@@ -3012,6 +3037,7 @@ function startWiser(): void {
       ...conversationCountForQuestion(),
       ...walkthroughForQuestion(),
       ...tutorModeForQuestion(),
+      ...quizHistoryForQuestion(),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
     }
     // Which app this belongs to, read now, before they can switch away.
@@ -3158,6 +3184,7 @@ function startWiser(): void {
         ...recentQuestionsForQuestion(question),
         ...walkthroughForQuestion(),
         ...tutorModeForQuestion(),
+        ...quizHistoryForQuestion(),
         ...(studySnippets.length ? { studySnippets } : {}),
         ...(studyVaultIndex.length ? { studyVaultIndex } : {})
       },
