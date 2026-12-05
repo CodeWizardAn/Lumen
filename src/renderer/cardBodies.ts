@@ -577,18 +577,19 @@ export function renderRichText(text: string): string {
 }
 
 function renderInlineRichText(text: string): string {
+  const cleaned = stripScreenMarkTags(text)
   const segmentPattern = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|`([^`\n]+)`/g
   let html = ''
   let lastIndex = 0
-  for (const match of text.matchAll(segmentPattern)) {
-    html += escapeHtml(text.slice(lastIndex, match.index))
+  for (const match of cleaned.matchAll(segmentPattern)) {
+    html += escapeHtml(cleaned.slice(lastIndex, match.index))
     const [, displayMath, inlineMath, code] = match
     if (displayMath !== undefined) html += renderMath(displayMath, true)
     else if (inlineMath !== undefined) html += renderMath(inlineMath, false)
     else html += `<code>${escapeHtml(code ?? '')}</code>`
     lastIndex = (match.index ?? 0) + match[0].length
   }
-  return html + escapeHtml(text.slice(lastIndex))
+  return html + escapeHtml(cleaned.slice(lastIndex))
 }
 
 /** Wire click delegation for `.code-block__copy` buttons inside `root`. */
@@ -609,9 +610,19 @@ export function attachCodeCopyHandler(root: HTMLElement, onCopy: (text: string) 
   })
 }
 
-/** Text for copying: math and code markers removed, LaTeX left readable. */
+/** Strips leaked screen-mark directives (e.g. `[[circle 400,500,600,700|label]]` -> `label`). */
+function stripScreenMarkTags(text: string): string {
+  return text
+    .replace(/\[\[[^\]|]{1,120}\|([^\]]{1,200})\]\]/g, '$1')
+    .replace(/\[\[(?:circle|box|arrow|point|highlight|part|mark|spot|ring|underline)\b[^\]]{0,120}\]\]/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+}
+
+/** Text for copying: math, code markers, and screen-mark tags removed. */
 function plain(text: string): string {
-  return text.replace(/\$\$?([^$]+)\$\$?/g, '$1').replace(/`([^`]+)`/g, '$1')
+  return stripScreenMarkTags(text)
+    .replace(/\$\$?([^$]+)\$\$?/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
 }
 
 function renderMath(tex: string, displayMode: boolean): string {
