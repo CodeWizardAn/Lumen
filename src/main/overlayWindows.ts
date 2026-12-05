@@ -227,7 +227,16 @@ export class OverlayWindowManager {
 
   showContent(content: CursorOverlayContent): void {
     this.currentContent = content
-    if (content.kind === 'idle') this.clearScreenSeen()
+    if (content.kind === 'idle') {
+      this.clearScreenSeen()
+    } else {
+      const cursorDisplayId = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id
+      const overlayWindow = this.overlayWindowsByDisplayId.get(cursorDisplayId)
+      if (overlayWindow && !overlayWindow.isDestroyed()) {
+        if (!overlayWindow.isVisible()) overlayWindow.showInactive()
+        overlayWindow.setAlwaysOnTop(true, 'screen-saver')
+      }
+    }
     this.sendContentAtCurrentCursor()
     if (content.kind === 'idle') this.stopFollowingCursor()
     else this.startFollowingCursor()
