@@ -118,6 +118,18 @@ let scrapsSnapshot: ScrapsSnapshot = { scraps: [], thread: null, buddy: null, us
 let studyMaterials: StudyMaterialSummary[] = []
 let studyStatus: { kind: 'info' | 'error'; text: string } | null = null
 let isStudyBusy = false
+interface StudyWorkspaceState {
+  materialId: string
+  materialTitle: string
+  dateStr: string
+  headline: string
+  preview: string
+  threadId: string | null
+  chatMessages: Array<{ role: 'you' | 'wiser'; text: string }>
+  chatPending: string | null
+  chatError: string | null
+}
+let activeStudyWorkspace: StudyWorkspaceState | null = null
 let selectedStudyFolderDate: string | null = null
 let quizInsights: QuizInsightsSnapshot = { recentAttempts: [], topics: [], weakConcepts: [] }
 
@@ -177,7 +189,45 @@ function evaluateShortAnswer(userAnswer: string, expected: string): boolean {
   return hits / tokens.length >= 0.45
 }
 
+function openStudyWorkspace(material: StudyMaterialSummary, withQuiz = false): void {
+  const dateStr = new Date(material.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  if (!activeStudyWorkspace || activeStudyWorkspace.materialId !== material.id) {
+    activeStudyWorkspace = {
+      materialId: material.id,
+      materialTitle: material.title,
+      dateStr,
+      headline: material.headline || material.preview,
+      preview: material.preview,
+      threadId: null,
+      chatMessages: [],
+      chatPending: null,
+      chatError: null
+    }
+  }
+  hubMode = 'study'
+  if (withQuiz) {
+    void startStudyQuiz(material.id, material.title)
+  } else {
+    render()
+  }
+}
+
 async function startStudyQuiz(materialId: string, materialTitle: string): Promise<void> {
+  const mat = studyMaterials.find((m) => m.id === materialId)
+  if (mat && (!activeStudyWorkspace || activeStudyWorkspace.materialId !== materialId)) {
+    const dateStr = new Date(mat.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    activeStudyWorkspace = {
+      materialId: mat.id,
+      materialTitle: mat.title,
+      dateStr,
+      headline: mat.headline || mat.preview,
+      preview: mat.preview,
+      threadId: null,
+      chatMessages: [],
+      chatPending: null,
+      chatError: null
+    }
+  }
   activeQuiz = {
     materialId,
     materialTitle,
@@ -193,7 +243,8 @@ async function startStudyQuiz(materialId: string, materialTitle: string): Promis
     submitting: false,
     analysis: null
   }
-  openChat(null)
+  hubMode = 'study'
+  renderStudyVault()
   const res = await bridge.generateStudyQuiz(materialId)
   if (!activeQuiz || activeQuiz.materialId !== materialId) return
   activeQuiz.loading = false
@@ -207,7 +258,7 @@ async function startStudyQuiz(materialId: string, materialTitle: string): Promis
       activeQuiz.peakDifficulty = activeQuiz.currentQuestion.difficulty
     }
   }
-  if (hubMode === 'chat') render()
+  if (hubMode === 'study') renderStudyVault()
 }
 /** `chat`: one conversation open as a chat (chatThreadId), to carry on from the Hub. */
 let hubMode: 'scraps' | 'study' | 'activity' | 'chat' = 'activity'
@@ -2158,11 +2209,299 @@ function safely(name: string, draw: () => void): void {
   }
 }
 
+function renderStudyWorkspaceView(ws: StudyWorkspaceState): HTMLElement {
+  const container = element('div', 'study-ws')
+  const topBar = element('div', 'study-ws__bar')
+  const backBtn = element('button', 'button-pill')
+  backBtn.type = 'button'
+  backBtn.textContent = '← Back to Study Vault'
+  backBtn.addEventListener('click', () => {
+    activeStudyWorkspace = null
+    activeQuiz = null
+    renderStudyVault()
+  })
+  const quizActionBtn = element('button', 'button-pill button-pill--primary')
+  quizActionBtn.type = 'button'
+  quizActionBtn.textContent = activeQuiz ? 'Restart Quiz' : 'Start Quiz'
+  quizActionBtn.addEventListener('click', () => void startStudyQuiz(ws.materialId, ws.materialTitle))
+  topBar.append(backBtn, text('h2', 'study-ws__title', ws.materialTitle), quizActionBtn)
+
+  const body = element('div', 'study-ws__body')
+
+  // Left pane: ONLY this specific PDF/note's summary, notes, and gaps
+  const notesPane = element('aside', 'study-ws__notes')
+  notesPane.append(
+    text('span', 'study-card__date', ws.dateStr),
+    text('h3', 'study-ws__notes-heading', 'Notes & Summary'),
+    text('p', 'study-ws__notes-headline', ws.headline)
+  )
+  if (ws.preview && ws.preview !== ws.headline) {
+    notesPane.append(text('p', 'study-ws__notes-preview', ws.preview))
+  }
+  const topicStat = quizInsights.topics.find((t) => t.topic.toLowerCase() === ws.materialTitle.toLowerCase())
+  if (topicStat) {
+    const statBox = element('div', 'study-ws__mastery')
+    statBox.append(text('strong', '', `${topicStat.accuracy}% mastery · ${topicStat.attempts} questions`))
+    if (topicStat.weakConcepts.length) {
+      const pills = element('div', 'study-gap-pills')
+      topicStat.weakConcepts.forEach((c) => pills.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+      statBox.append(pills)
+    }
+    notesPane.append(statBox)
+  }
+
+  // Right pane: ONLY Quiz + Discussion for this specific PDF
+  const chatPane = element('section', 'study-ws__chat')
+  const stream = element('div', 'chat study-ws__stream')
+  stream.setAttribute('role', 'log')
+
+  if (activeQuiz && activeQuiz.materialId === ws.materialId) {
+    const quiz = activeQuiz
+    const maxSteps = Math.min(4, quiz.pool.length || 4)
+    const encouragements = ['Nice work! Spot on.', 'Great job — that’s right!', 'Exactly right! Keep going.', 'Well done!']
+
+    const finishQuizAndAnalyze = (): void => {
+      if (!activeQuiz) return
+      activeQuiz.submitting = true
+      activeQuiz.awaitingContinue = false
+      renderStudyVault()
+      void bridge
+        .submitStudyQuiz({
+          materialId: activeQuiz.materialId,
+          materialTitle: activeQuiz.materialTitle,
+          answers: activeQuiz.answers,
+          peakDifficulty: activeQuiz.peakDifficulty
+        })
+        .then(async (analysis) => {
+          if (activeQuiz) {
+            activeQuiz.submitting = false
+            activeQuiz.analysis = analysis
+          }
+          quizInsights = await bridge.listQuizInsights()
+          renderStudyVault()
+        })
+    }
+
+    const advanceToNextQuestion = (): void => {
+      if (!activeQuiz) return
+      if (activeQuiz.answers.length >= maxSteps) {
+        finishQuizAndAnalyze()
+        return
+      }
+      const nextQ = pickNextAdaptiveQuestion(activeQuiz.pool, activeQuiz.usedIds, activeQuiz.currentDifficulty)
+      if (!nextQ) {
+        finishQuizAndAnalyze()
+        return
+      }
+      activeQuiz.currentQuestion = nextQ
+      activeQuiz.currentDifficulty = nextQ.difficulty
+      activeQuiz.awaitingContinue = false
+      renderStudyVault()
+    }
+
+    const submitQuizAnswer = (userAnswer: string, isCorrect: boolean): void => {
+      if (!activeQuiz || !activeQuiz.currentQuestion || activeQuiz.awaitingContinue) return
+      const cur = activeQuiz.currentQuestion
+      activeQuiz.usedIds.add(cur.id)
+      activeQuiz.answers.push({
+        questionId: cur.id,
+        difficulty: cur.difficulty,
+        kind: cur.kind,
+        prompt: cur.prompt,
+        concept: cur.concept,
+        ...(cur.prerequisite ? { prerequisite: cur.prerequisite } : {}),
+        correctAnswer: cur.correctAnswer,
+        userAnswer,
+        isCorrect
+      })
+      activeQuiz.turns.push({
+        prompt: cur.prompt,
+        userAnswer,
+        isCorrect,
+        correctAnswer: cur.correctAnswer,
+        explanation: cur.explanation || ''
+      })
+      const nextDiff = stepDifficulty(activeQuiz.currentDifficulty, isCorrect)
+      activeQuiz.currentDifficulty = nextDiff
+      if (DIFFICULTY_RANK[nextDiff] > DIFFICULTY_RANK[activeQuiz.peakDifficulty]) {
+        activeQuiz.peakDifficulty = nextDiff
+      }
+      if (isCorrect) {
+        advanceToNextQuestion()
+      } else {
+        activeQuiz.awaitingContinue = true
+        renderStudyVault()
+      }
+    }
+
+    quiz.turns.forEach((turn, idx) => {
+      stream.append(chatBubble('wiser', chatWords(turn.prompt)))
+      stream.append(chatBubble('you', chatWords(turn.userAnswer)))
+      if (turn.isCorrect) {
+        stream.append(chatBubble('wiser', chatWords(encouragements[idx % encouragements.length]!)))
+      } else {
+        const nodes: Node[] = [
+          chatWords(`Not quite — the correct answer is: ${turn.correctAnswer}.`),
+          ...(turn.explanation ? [chatWords(turn.explanation, 'chat-msg__text study-quiz-explain')] : [])
+        ]
+        if (quiz.awaitingContinue && idx === quiz.turns.length - 1) {
+          const contBtn = element('button', 'button-pill button-pill--primary study-quiz-next')
+          contBtn.type = 'button'
+          contBtn.textContent = quiz.answers.length >= maxSteps ? 'See summary' : 'Next question'
+          contBtn.addEventListener('click', advanceToNextQuestion)
+          nodes.push(contBtn)
+        }
+        stream.append(chatBubble('wiser', ...nodes))
+      }
+    })
+
+    if (quiz.loading) {
+      const typing = element('span', 'chat-typing')
+      typing.append(element('i', ''), element('i', ''), element('i', ''))
+      stream.append(chatBubble('wiser', chatWords('Reading your notes and preparing a quick quiz…'), typing))
+    } else if (quiz.error) {
+      stream.append(chatWords(quiz.error, 'chat-error'))
+    } else if (quiz.submitting) {
+      const typing = element('span', 'chat-typing')
+      typing.append(element('i', ''), element('i', ''), element('i', ''))
+      stream.append(chatBubble('wiser', chatWords('Analyzing your answers…'), typing))
+    } else if (quiz.analysis) {
+      const a = quiz.analysis
+      const summaryNodes: Node[] = [chatWords(`You scored ${a.score} out of ${a.total}. ${a.gapSummary}`)]
+      if (a.weakConcepts.length) {
+        const weakRow = element('div', 'study-gap-pills')
+        weakRow.append(text('strong', '', 'Topics to revisit: '))
+        a.weakConcepts.forEach((c) => weakRow.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+        summaryNodes.push(weakRow)
+      }
+      if (a.missingPrerequisites.length) {
+        const preRow = element('div', 'study-gap-pills')
+        preRow.append(text('strong', '', 'Helpful prerequisites: '))
+        a.missingPrerequisites.forEach((p) => preRow.append(text('span', 'study-gap-pill study-gap-pill--prereq', p)))
+        summaryNodes.push(preRow)
+      }
+      if (a.revisionRecommendations.length) {
+        const recList = element('ul', 'study-gap-recs')
+        a.revisionRecommendations.forEach((r) => {
+          const li = document.createElement('li')
+          li.textContent = r
+          recList.append(li)
+        })
+        summaryNodes.push(recList)
+      }
+      stream.append(chatBubble('wiser', ...summaryNodes))
+    } else if (!quiz.awaitingContinue && quiz.currentQuestion) {
+      const q = quiz.currentQuestion
+      const qNodes: Node[] = [chatWords(q.prompt)]
+      if (q.kind === 'mcq' && q.options?.length) {
+        const opts = element('div', 'study-quiz-options')
+        q.options.forEach((opt) => {
+          const btn = element('button', 'study-quiz-option')
+          btn.type = 'button'
+          btn.textContent = opt
+          btn.addEventListener('click', () => {
+            const ok = opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()
+            submitQuizAnswer(opt, ok)
+          })
+          opts.append(btn)
+        })
+        qNodes.push(opts)
+      } else {
+        const shortForm = element('form', 'study-quiz-short')
+        const input = document.createElement('input')
+        input.type = 'text'
+        input.className = 'study-url-form__input'
+        input.placeholder = 'Type your answer…'
+        const submitBtn = element('button', 'button-pill button-pill--primary')
+        submitBtn.type = 'submit'
+        submitBtn.textContent = 'Send'
+        shortForm.addEventListener('submit', (e) => {
+          e.preventDefault()
+          const val = input.value.trim()
+          if (!val) return
+          submitQuizAnswer(val, evaluateShortAnswer(val, q.correctAnswer))
+        })
+        shortForm.append(input, submitBtn)
+        qNodes.push(shortForm)
+      }
+      stream.append(chatBubble('wiser', ...qNodes))
+    }
+  }
+
+  // Dedicated PDF discussion messages
+  if (ws.chatMessages.length === 0 && !activeQuiz) {
+    stream.append(chatWords(`Ask any question about "${ws.materialTitle}" below, or click Start Quiz above.`, 'chat-hint'))
+  }
+  for (const msg of ws.chatMessages) {
+    stream.append(chatBubble(msg.role, chatWords(msg.text)))
+  }
+  if (ws.chatPending) {
+    stream.append(chatBubble('you', chatWords(ws.chatPending)))
+    const typing = element('span', 'chat-typing')
+    typing.append(element('i', ''), element('i', ''), element('i', ''))
+    stream.append(chatBubble('wiser', typing))
+  }
+  if (ws.chatError) stream.append(chatWords(ws.chatError, 'chat-error'))
+
+  const composer = element('form', 'study-ws__composer')
+  const wsInput = document.createElement('input')
+  wsInput.type = 'text'
+  wsInput.className = 'study-url-form__input'
+  wsInput.placeholder = `Ask a doubt about "${ws.materialTitle}"…`
+  wsInput.disabled = ws.chatPending !== null
+  const wsSend = element('button', 'button-pill button-pill--primary')
+  wsSend.type = 'submit'
+  wsSend.textContent = 'Ask'
+  wsSend.disabled = ws.chatPending !== null
+  composer.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const raw = wsInput.value.trim()
+    if (!raw || ws.chatPending !== null) return
+    ws.chatPending = raw
+    ws.chatError = null
+    renderStudyVault()
+    void (async () => {
+      const prompt = ws.threadId ? raw : `Using my study material "${ws.materialTitle}": ${raw}`
+      const res = await bridge.chat(ws.threadId, prompt)
+      ws.chatPending = null
+      if (res.ok) {
+        if (res.threadId) ws.threadId = res.threadId
+        ws.chatMessages.push({ role: 'you', text: raw })
+        snapshot = await bridge.list()
+        const latest = snapshot.entries.find((entry) => entry.kind === 'ask' && threadOf(entry) === ws.threadId)
+        const matching = snapshot.entries
+          .filter((entry) => entry.kind === 'ask' && threadOf(entry) === ws.threadId)
+          .sort((a, b) => a.at - b.at)
+          .at(-1)
+        const reply = matching?.said || latest?.said || 'Answered.'
+        ws.chatMessages.push({ role: 'wiser', text: reply })
+      } else {
+        ws.chatError = res.message
+      }
+      renderStudyVault()
+    })()
+  })
+  composer.append(wsInput, wsSend)
+
+  chatPane.append(stream, composer)
+  body.append(notesPane, chatPane)
+  container.append(topBar, body)
+  requestAnimationFrame(() => (stream.scrollTop = stream.scrollHeight))
+  return container
+}
+
 function renderStudyVault(): void {
-  pageTitle.textContent = 'Study Vault'
-  pageNote.textContent = 'Upload PDFs, PowerPoint slides, Markdown/TXT notes, or ingest webpages & YouTube lectures for RAG answers.'
+  pageTitle.textContent = activeStudyWorkspace ? activeStudyWorkspace.materialTitle : 'Study Vault'
+  pageNote.textContent = activeStudyWorkspace
+    ? 'Focused notes, quiz, and discussion for this material only.'
+    : 'Upload PDFs, PowerPoint slides, Markdown/TXT notes, or ingest webpages & YouTube lectures for RAG answers.'
   clearPinboards()
   sheetElement.classList.remove('is-empty')
+
+  if (activeStudyWorkspace) {
+    listElement.replaceChildren(renderStudyWorkspaceView(activeStudyWorkspace))
+    return
+  }
 
   const wrap = element('div', 'study-vault')
 
@@ -2367,16 +2706,11 @@ function renderStudyVault(): void {
         const askBtn = element('button', 'scrap-card__ask')
         askBtn.type = 'button'
         askBtn.textContent = 'Ask in Chat'
-        askBtn.addEventListener('click', () => {
-          openChat(null)
-          chatInput.value = `Using "${m.title}", `
-          fitChatInput()
-          chatInput.focus()
-        })
+        askBtn.addEventListener('click', () => openStudyWorkspace(m, false))
         const quizBtn = element('button', 'scrap-card__ask')
         quizBtn.type = 'button'
         quizBtn.textContent = 'Quiz'
-        quizBtn.addEventListener('click', () => void startStudyQuiz(m.id, m.title))
+        quizBtn.addEventListener('click', () => openStudyWorkspace(m, true))
         const removeBtn = iconButton('trash', 'Remove from Study Vault', () => {
           void bridge.removeStudyMaterial(m.id).then((list) => {
             studyMaterials = list
@@ -2403,13 +2737,9 @@ function renderStudyVault(): void {
         const raw = e.dataTransfer?.getData('application/x-wiser-study')
         if (!raw) return
         try {
-          const parsed = JSON.parse(raw) as { title?: string }
-          if (parsed.title) {
-            openChat(null)
-            chatInput.value = `Using "${parsed.title}", `
-            fitChatInput()
-            chatInput.focus()
-          }
+          const parsed = JSON.parse(raw) as { id?: string; title?: string }
+          const mat = studyMaterials.find((item) => item.id === parsed.id || item.title === parsed.title)
+          if (mat) openStudyWorkspace(mat, false)
         } catch {
           // ignore malformed drag payload
         }
@@ -2619,30 +2949,18 @@ function conversationPane(thread: ActivityEntry[]): HTMLElement {
   const pane = element('section', 'convos__pane')
   const head = element('header', 'convo-head')
   const titles = element('div', 'convo-head__text')
-  const isQuizMode = Boolean(activeQuiz && thread.length === 0)
+  const isQuizMode = false
   titles.append(
-    text('h2', 'convo-head__title', isQuizMode ? activeQuiz!.materialTitle : thread.length ? conversationTitle(thread) : 'New chat'),
+    text('h2', 'convo-head__title', thread.length ? conversationTitle(thread) : 'New chat'),
     text(
       'p',
       'convo-head__note',
-      isQuizMode
-        ? 'Quick check from your uploaded notes. Answer below — we’ll walk through any gaps together.'
-        : thread.length
-          ? 'Carry on where you left off. Wiser remembers this conversation, but cannot see your screen in here.'
-          : 'Ask anything. Wiser remembers your saves and past conversations, but cannot see your screen in here.'
+      thread.length
+        ? 'Carry on where you left off. Wiser remembers this conversation, but cannot see your screen in here.'
+        : 'Ask anything. Wiser remembers your saves and past conversations, but cannot see your screen in here.'
     )
   )
   head.append(titles)
-  if (isQuizMode) {
-    const exitQuiz = element('button', 'button-pill')
-    exitQuiz.type = 'button'
-    exitQuiz.textContent = 'End quiz'
-    exitQuiz.addEventListener('click', () => {
-      activeQuiz = null
-      render()
-    })
-    head.append(exitQuiz)
-  }
   if (thread.length) {
     head.append(
       iconButton('copy', 'Copy conversation', (button) => copy(threadText(thread), button)),

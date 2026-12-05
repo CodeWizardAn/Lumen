@@ -4960,6 +4960,111 @@ dialog.scrap-detail-modal::backdrop {
   color: var(--muted);
 }
 
+/* ---------- Dedicated Study Vault Material Workspace (Notes + Quiz + PDF Chat) ---------- */
+.study-ws {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+}
+
+.study-ws__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.study-ws__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+  flex: 1;
+  min-width: 180px;
+}
+
+.study-ws__body {
+  display: grid;
+  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 460px;
+}
+
+@media (max-width: 780px) {
+  .study-ws__body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.study-ws__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--row);
+  align-self: start;
+}
+
+.study-ws__notes-heading {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.study-ws__notes-headline {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.study-ws__notes-preview {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.study-ws__mastery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.study-ws__chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--row);
+  min-height: 460px;
+}
+
+.study-ws__stream {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 520px;
+  padding-right: 4px;
+}
+
+.study-ws__composer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
 .study-card__head {
   display: flex;
   align-items: center;
