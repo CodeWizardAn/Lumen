@@ -3548,9 +3548,10 @@ function renderScrapCard(scrap: ScrapItem): HTMLElement {
   const head = element('header', 'scrap-card__head')
   const badge = element('span', 'scrap-card__badge')
   badge.append(scrapDot(meta.hue), text('span', '', meta.singular))
+  const savedDate = new Date(scrap.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
   head.append(
     badge,
-    text('span', 'scrap-card__time', [formatRelativeTime(scrap.at), scrap.sourceApp].filter(Boolean).join(' · '))
+    text('span', 'scrap-card__time', [savedDate, formatRelativeTime(scrap.at)].filter(Boolean).join(' · '))
   )
   card.append(head)
 
@@ -3561,7 +3562,7 @@ function renderScrapCard(scrap: ScrapItem): HTMLElement {
     imgWrap.title = 'View scrap details'
     const img = document.createElement('img')
     img.src = scrap.imageDataUrl
-    img.alt = scrap.title
+    img.alt = scrap.title || 'Saved scrap'
     // Its height is needed to place the card; it is already in memory, so there is nothing to wait for by deferring it.
     img.loading = 'eager'
     imgWrap.append(img)
@@ -3570,40 +3571,10 @@ function renderScrapCard(scrap: ScrapItem): HTMLElement {
       openScrapDetail(scrap)
     })
     card.append(imgWrap)
-  }
-
-  // Where it came from, like the clip on a cutting: the page's site, opened again with a click.
-  const site = scrap.url ? linkSite(scrap.url) : ''
-  if (site) {
-    const link = element('button', 'scrap-card__link')
-    link.type = 'button'
-    link.title = 'Open the page it was saved from'
-    link.innerHTML = SVG(GLYPHS.popout, 13)
-    link.append(text('span', '', site))
-    link.addEventListener('click', (event) => {
-      event.stopPropagation()
-      bridge.openScrapLink(scrap.id)
-    })
-    card.append(link)
-  }
-
-  const h3 = element('h3', 'scrap-card__title')
-  h3.append(highlightMatch(scrap.title, query))
-  card.append(h3)
-  if (scrap.audioFile) card.append(voicePill(scrap.audioMs ?? 0, () => bridge.scrapAudio(scrap.id)))
-  // Their words, then Wiser's take on them.
-  // A quote card draws its own opening mark, so quote marks round the words themselves are dropped.
-  const quoted = (words: string): string => (look.kind === 'quote' ? words.replace(/^[\s"“‘'«]+|[\s"”’'»]+$/g, '') : words)
-  if (scrap.said && scrap.said !== scrap.note) {
-    card.classList.add('scrap-card--said')
-    const pSaid = element('p', 'scrap-card__said')
-    pSaid.append(highlightMatch(quoted(scrap.said), query))
-    card.append(pSaid)
-  }
-  if (scrap.note && scrap.note !== scrap.title) {
-    const pNote = element('p', 'scrap-card__note')
-    pNote.append(highlightMatch(quoted(scrap.note), query))
-    card.append(pNote)
+  } else {
+    const h3 = element('h3', 'scrap-card__title')
+    h3.append(highlightMatch(scrap.title, query))
+    card.append(h3)
   }
 
   const tools = element('footer', 'scrap-card__tools')
