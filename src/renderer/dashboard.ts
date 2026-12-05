@@ -33,6 +33,7 @@ import { clearPinboards, pinboard, type PinboardOptions } from './masonry'
 import { MAX_SPOKEN_LANGUAGES, SPOKEN_LANGUAGE_OPTIONS, toggleSpokenLanguage } from '../shared/spokenLanguages'
 import { MAX_CUSTOM_WORDS, normalizeCustomWords } from '../shared/customWords'
 import { MAX_SHORTCUT_SAY_LENGTH, MAX_SHORTCUT_WRITE_LENGTH, MAX_SPOKEN_SHORTCUTS, normalizeSpokenShortcuts, type SpokenShortcut } from '../shared/spokenShortcuts'
+import { playPaperCrumple } from './paperCrumple'
 
 declare global {
   interface Window {
@@ -3895,9 +3896,33 @@ function renderScrapEmptyState(): HTMLElement {
   return empty
 }
 
+const deletingScrapIds = new Set<string>()
+
 async function removeScrap(id: string): Promise<void> {
-  scrapsSnapshot = await bridge.removeScrap(id)
-  render()
+  if (deletingScrapIds.has(id)) return
+  deletingScrapIds.add(id)
+  try {
+    const scrap = scrapsSnapshot.scraps.find((s) => s.id === id)
+    const cardEl = document.querySelector(`.scrap-card[data-id="${id}"]`) as HTMLElement | null
+    await playPaperCrumple(cardEl, {
+      title: scrap?.title,
+      note: scrap?.note || scrap?.said,
+      category: scrap ? SCRAP_CATEGORY_META[scrap.category]?.singular : undefined,
+      imageDataUrl: scrap?.imageDataUrl,
+      crumpleAmount: 0.85,
+      crumpleDuration: 0.55,
+      foldCount: 6,
+      foldSharpness: 0.6,
+      wrinkleDepth: 0.65,
+      creaseStrength: 0.18,
+      paperColor: '#f4f0e8',
+      paperTexture: 0.08
+    })
+    scrapsSnapshot = await bridge.removeScrap(id)
+    render()
+  } finally {
+    deletingScrapIds.delete(id)
+  }
 }
 
 async function loadScraps(): Promise<void> {
