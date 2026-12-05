@@ -34,6 +34,7 @@ import { MAX_SPOKEN_LANGUAGES, SPOKEN_LANGUAGE_OPTIONS, toggleSpokenLanguage } f
 import { MAX_CUSTOM_WORDS, normalizeCustomWords } from '../shared/customWords'
 import { MAX_SHORTCUT_SAY_LENGTH, MAX_SHORTCUT_WRITE_LENGTH, MAX_SPOKEN_SHORTCUTS, normalizeSpokenShortcuts, type SpokenShortcut } from '../shared/spokenShortcuts'
 import { playPaperCrumple } from './paperCrumple'
+import { createFlipCard } from './flipCard'
 
 declare global {
   interface Window {
@@ -3541,57 +3542,128 @@ function renderScrapFilterBar(): HTMLElement {
 function renderScrapCard(scrap: ScrapItem): HTMLElement {
   const meta = SCRAP_CATEGORY_META[scrap.category]
   const look = collageLook(scrap)
-  const card = element('article', `scrap-card scrap-card--${look.kind}${scrap.imageDataUrl ? ' scrap-card--print' : ''}`)
+  const savedDate = new Date(scrap.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+
+  if (scrap.imageDataUrl) {
+    const card = element('article', 'scrap-card scrap-card--flip-host')
+    card.dataset['id'] = scrap.id
+    card.style.setProperty('--scrap-hue', String(meta.hue))
+
+    // Front face: full-bleed saved image + date badge + trash button
+    const front = element('div', 'scrap-flip-front')
+    const img = document.createElement('img')
+    img.src = scrap.imageDataUrl
+    img.alt = scrap.title || 'Saved scrap'
+    img.loading = 'eager'
+
+    const frontTop = element('div', 'scrap-flip-front__bar')
+    const dateBadge = element('span', 'scrap-flip-front__date')
+    dateBadge.append(scrapDot(meta.hue), text('span', '', savedDate))
+    const frontTrash = iconButton('trash', 'Remove scrap', () => void removeScrap(scrap.id), true)
+    frontTop.append(dateBadge, frontTrash)
+
+    const frontHint = text('span', 'scrap-flip-front__hint', 'Click to flip & write note')
+    front.append(img, frontTop, frontHint)
+
+    // Back face: editable note related to this card + save indicator + actions
+    const back = element('div', 'scrap-flip-back')
+    const backHead = element('header', 'scrap-flip-back__head')
+    const backMeta = element('span', 'scrap-flip-back__date')
+    backMeta.append(scrapDot(meta.hue), text('span', '', `${meta.singular} · ${savedDate}`))
+    const backActions = element('div', 'scrap-flip-back__actions')
+    const expandBtn = iconButton('expand', 'Open image full size', () => openPicture(scrap.imageDataUrl!, scrap.title || 'Saved scrap'))
+    const backTrash = iconButton('trash', 'Remove scrap', () => void removeScrap(scrap.id), true)
+    backActions.append(expandBtn, backTrash)
+    backHead.append(backMeta, backActions)
+
+    const noteLabel = element('label', 'scrap-flip-back__label', 'Note for this image')
+    const textarea = document.createElement('textarea')
+    textarea.className = 'scrap-flip-back__input'
+    textarea.placeholder = 'Write a note about this image…'
+    textarea.value = scrap.note ?? ''
+
+    const saveStatus = text('span', 'scrap-flip-back__status', scrap.note ? 'Saved' : '')
+    let saveTimer: ReturnType<typeof setTimeout> | null = null
+    let lastSavedValue = textarea.value
+
+    const persistNote = async (): Promise<void> => {
+      const next = textarea.value.trim()
+      if (next === lastSavedValue.trim()) return
+      saveStatus.textContent = 'Saving…'
+      try {
+        scrapsSnapshot = await bridge.updateScrapNote(scrap.id, next)
+        lastSavedValue = next
+        saveStatus.textContent = next ? 'Saved' : ''
+      } catch {
+        saveStatus.textContent = 'Could not save'
+      }
+    }
+
+    textarea.addEventListener('input', () => {
+      saveStatus.textContent = 'Typing…'
+      if (saveTimer) clearTimeout(saveTimer)
+      saveTimer = setTimeout(() => void persistNote(), 550)
+    })
+    textarea.addEventListener('blur', () => {
+      if (saveTimer) clearTimeout(saveTimer)
+      void persistNote()
+    })
+
+    const backFoot = element('footer', 'scrap-flip-back__foot')
+    backFoot.append(saveStatus, text('span', 'scrap-flip-back__flip-hint', 'Click card to flip back'))
+
+    back.append(backHead, noteLabel, textarea, backFoot)
+
+    const flipEl = createFlipCard({
+      front,
+      back,
+      axis: 'y',
+      flipOnClick: true,
+      tilt: true,
+      tiltMax: 12,
+      glare: true,
+      glareOpacity: 0.22,
+      hoverScale: 1.03,
+      perspective: 1100,
+      height: 360,
+      radius: 22,
+      background: '#27272a',
+      color: '#f5f5f5',
+      shadow: true,
+      shadowOpacity: 0.45
+    })
+    card.append(flipEl)
+    return card
+  }
+
+  const card = element('article', `scrap-card scrap-card--${look.kind}`)
   card.dataset['id'] = scrap.id
   card.style.setProperty('--scrap-hue', String(meta.hue))
 
   const head = element('header', 'scrap-card__head')
   const badge = element('span', 'scrap-card__badge')
   badge.append(scrapDot(meta.hue), text('span', '', meta.singular))
-  const savedDate = new Date(scrap.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
   head.append(
     badge,
     text('span', 'scrap-card__time', [savedDate, formatRelativeTime(scrap.at)].filter(Boolean).join(' · '))
   )
   card.append(head)
 
-  if (scrap.imageDataUrl) {
-    // The thumbnail shows the top of the picture; a click opens all of it, to read a saved page again.
-    const imgWrap = element('button', 'scrap-card__media')
-    imgWrap.type = 'button'
-    imgWrap.title = 'View scrap details'
-    const img = document.createElement('img')
-    img.src = scrap.imageDataUrl
-    img.alt = scrap.title || 'Saved scrap'
-    // Its height is needed to place the card; it is already in memory, so there is nothing to wait for by deferring it.
-    img.loading = 'eager'
-    imgWrap.append(img)
-    imgWrap.addEventListener('click', (event) => {
-      event.stopPropagation()
-      openScrapDetail(scrap)
-    })
-    card.append(imgWrap)
-  } else {
-    const h3 = element('h3', 'scrap-card__title')
-    h3.append(highlightMatch(scrap.title, query))
-    card.append(h3)
-  }
+  const h3 = element('h3', 'scrap-card__title')
+  h3.append(highlightMatch(scrap.title, query))
+  card.append(h3)
 
   const tools = element('footer', 'scrap-card__tools')
-  // Keep thinking about it with the buddy: the ask pill opens with this scrap in hand.
   const ask = element('button', 'scrap-card__ask')
   ask.type = 'button'
   ask.textContent = 'Ask about this'
   ask.addEventListener('click', (event) => {
     event.stopPropagation()
-    bridge.exploreThread(`About what I saved, "${scrap.title}"${scrap.said ? ` (I said: "${scrap.said.slice(0, 300)}")` : ''}: `)
+    bridge.exploreThread(`About what I saved, "${scrap.title}": `)
   })
   tools.append(
     ask,
     iconButton('expand', 'Open details', () => openScrapDetail(scrap)),
-    iconButton('popout', 'Show beside the cursor', () => bridge.showScrap(scrap.id)),
-    iconButton('copy', 'Copy note', (button) => copy([scrap.title, scrap.said && scrap.said !== scrap.note ? `“${scrap.said}”` : '', scrap.note, scrap.url].filter(Boolean).join('\n'), button)),
-    iconButton('markdown', 'Copy as Markdown', (button) => copy(scrapAsMarkdown(scrap), button)),
     iconButton('trash', 'Remove scrap', () => void removeScrap(scrap.id), true)
   )
   card.append(tools)

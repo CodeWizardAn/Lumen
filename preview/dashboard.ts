@@ -363,6 +363,10 @@ const bridge: WiserDashboardBridge = {
     scrapsState = scrapsState.filter((scrap) => scrap.id !== id)
     return scrapsSnapshot()
   },
+  updateScrapNote: async (id, note) => {
+    scrapsState = scrapsState.map((scrap) => (scrap.id === id ? { ...scrap, note } : scrap))
+    return scrapsSnapshot()
+  },
   showScrap: (id) => console.log('pop scrap', id),
   openScrapLink: (id) => console.log('open scrap link', id),
   openReference: (url) => console.log('open reference', url),

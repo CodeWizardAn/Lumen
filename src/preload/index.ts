@@ -38,6 +38,7 @@ import {
   DASHBOARD_SIGN_OUT_CHANNEL,
   DASHBOARD_VAULT_STOP_CHANNEL,
   DASHBOARD_SCRAPS_REMOVE_CHANNEL,
+  DASHBOARD_SCRAPS_UPDATE_NOTE_CHANNEL,
   DASHBOARD_SCRAPS_SHOW_CHANNEL,
   DASHBOARD_SETTINGS_GET_CHANNEL,
   DASHBOARD_SETTINGS_SET_CHANNEL,
@@ -325,6 +326,9 @@ const wiserDashboardBridge: WiserDashboardBridge = {
   },
   removeScrap(id) {
     return ipcRenderer.invoke(DASHBOARD_SCRAPS_REMOVE_CHANNEL, id)
+  },
+  updateScrapNote(id, note) {
+    return ipcRenderer.invoke(DASHBOARD_SCRAPS_UPDATE_NOTE_CHANNEL, id, note)
   },
   showScrap(id) {
     ipcRenderer.send(DASHBOARD_SCRAPS_SHOW_CHANNEL, id)

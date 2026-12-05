@@ -2599,6 +2599,10 @@ function startWiser(): void {
         scrapStore.remove(id)
         return currentScrapsSnapshot()
       },
+      updateScrapNote: (id, note) => {
+        scrapStore.updateNote(id, note)
+        return currentScrapsSnapshot()
+      },
       openScrapLink,
       scrapAudio: (id) => scrapStore.audioDataUrl(id),
       revealScrap: (id) => {

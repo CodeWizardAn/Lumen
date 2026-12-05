@@ -168,6 +168,16 @@ export class ScrapStore {
     return true
   }
 
+  /** Updates the user-written note on an existing scrap and persists it. */
+  updateNote(id: string, note: string): ScrapItem | null {
+    const scrap = this.scraps.find((item) => item.id === id)
+    if (!scrap) return null
+    scrap.note = maskSecrets(note.trim()).text.slice(0, MAX_NOTE_LENGTH)
+    this.write()
+    this.notify()
+    return this.hydrateImage(scrap)
+  }
+
   clear(): void {
     this.scraps = []
     try {

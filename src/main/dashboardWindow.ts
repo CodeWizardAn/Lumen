@@ -31,6 +31,7 @@ import {
   DASHBOARD_SIGN_OUT_CHANNEL,
   DASHBOARD_VAULT_STOP_CHANNEL,
   DASHBOARD_SCRAPS_REMOVE_CHANNEL,
+  DASHBOARD_SCRAPS_UPDATE_NOTE_CHANNEL,
   DASHBOARD_SCRAPS_SHOW_CHANNEL,
   DASHBOARD_SETTINGS_GET_CHANNEL,
   DASHBOARD_SETTINGS_SET_CHANNEL,
@@ -89,6 +90,7 @@ export interface DashboardScrapsHost {
   listScraps: () => ScrapsSnapshot
   addScrap: (input: AddScrapInput) => ScrapsSnapshot
   removeScrap: (id: string) => ScrapsSnapshot
+  updateScrapNote: (id: string, note: string) => ScrapsSnapshot
   showScrap: (id: string) => void
   openScrapLink: (id: string) => void
   scrapAudio: (id: string) => string | null
@@ -226,6 +228,12 @@ export class DashboardWindow {
     ipcMain.handle(DASHBOARD_SCRAPS_REMOVE_CHANNEL, (event, id: unknown) => {
       if (!fromOwnWindow(event.sender)) throw new Error('Not the hub window')
       return typeof id === 'string' ? this.scrapsHost.removeScrap(id) : this.scrapsHost.listScraps()
+    })
+    ipcMain.handle(DASHBOARD_SCRAPS_UPDATE_NOTE_CHANNEL, (event, id: unknown, note: unknown) => {
+      if (!fromOwnWindow(event.sender)) throw new Error('Not the hub window')
+      return typeof id === 'string' && typeof note === 'string'
+        ? this.scrapsHost.updateScrapNote(id, note)
+        : this.scrapsHost.listScraps()
     })
     ipcMain.on(DASHBOARD_SCRAPS_SHOW_CHANNEL, (event, id: unknown) => {
       if (fromOwnWindow(event.sender) && typeof id === 'string') this.scrapsHost.showScrap(id)

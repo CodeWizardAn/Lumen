@@ -597,6 +597,7 @@ export interface QuizInsightsSnapshot {
 export const DASHBOARD_SCRAPS_LIST_CHANNEL = 'dashboard:scraps-list'
 export const DASHBOARD_SCRAPS_ADD_CHANNEL = 'dashboard:scraps-add'
 export const DASHBOARD_SCRAPS_REMOVE_CHANNEL = 'dashboard:scraps-remove'
+export const DASHBOARD_SCRAPS_UPDATE_NOTE_CHANNEL = 'dashboard:scraps-update-note'
 export const DASHBOARD_SCRAPS_SHOW_CHANNEL = 'dashboard:scraps-show'
 export const DASHBOARD_SCRAPS_CHANGED_CHANNEL = 'dashboard:scraps-changed'
 export const DASHBOARD_THREAD_REFRESH_CHANNEL = 'dashboard:thread-refresh'
@@ -742,6 +743,7 @@ export interface WiserDashboardBridge {
   listScraps(): Promise<ScrapsSnapshot>
   addScrap(input: AddScrapInput): Promise<ScrapsSnapshot>
   removeScrap(id: string): Promise<ScrapsSnapshot>
+  updateScrapNote(id: string, note: string): Promise<ScrapsSnapshot>
   showScrap(id: string): void
   /** Open the page the scrap was saved from. */
   openScrapLink(id: string): void
