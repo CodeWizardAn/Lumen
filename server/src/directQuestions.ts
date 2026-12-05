@@ -679,7 +679,7 @@ const UNSURE_OF_THE_WORDS = -0.6
  * that to the model, which quite reasonably answered the last thing it could make sense of — the question
  * from twenty minutes earlier. Saying "I didn't catch that" is the honest answer and the useful one.
  */
-const DID_NOT_CATCH_IT = -1.0
+const DID_NOT_CATCH_IT = -0.75
 
 /** One Groq Whisper request; null on any failure. `language` is told to Whisper, which otherwise guesses it. */
 async function whisperRequest(audio: ArrayBuffer, audioType: string, apiKey: string, prompt: string, language: string | undefined, model = WHISPER_MODEL): Promise<WhisperTranscript | null> {
