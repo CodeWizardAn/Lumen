@@ -62,7 +62,7 @@ VISION_REASONING_EFFORT = "minimal"
 # Tried in order when a model is out of quota (429), busy (503) or failing, instead of
 # apologising. On Gemini's free tier each model has its own daily allowance.
 # "groq:<model>" runs on Groq (fast, free tier; needs the GROQ_API_KEY secret, skipped without it).
-VISION_FALLBACK_MODEL = "gemini-flash-lite-latest,groq:qwen/qwen3.8-27b,gemini-3.5-flash"
+VISION_FALLBACK_MODEL = "gemini-flash-lite-latest,groq:qwen/qwen3.8-27b,gemini-3.5-flash,anthropic:claude-sonnet-5-5"
 # Pictures (show_visual) are drawn by a call of their own while Wiser talks, so they can take a stronger model
 # and a little thinking: Nov 5, Lite writing 3D parts inline made a jet engine of one cylinder and an arrow.
 # Compare: python3 eval/run.py --only visual --drawing-model gemini-3.5-flash-lite
