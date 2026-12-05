@@ -662,8 +662,11 @@ function startWiser(): void {
   /** How many past conversations Wiser can look through, with each question: nothing while they don't let it remember them. */
   const conversationCountForQuestion = (): { conversationCount?: number } =>
     readConversationMemoryPreference() === 'on' ? { conversationCount: rememberedConversations().length } : {}
-  const recentQuestionsForQuestion = (): { recentQuestions?: Array<{ at: number; question: string }> } => {
+  const recentQuestionsForQuestion = (query?: string): { recentQuestions?: Array<{ at: number; question: string }> } => {
     if (readConversationMemoryPreference() !== 'on' || !activityLog.isKeeping()) return {}
+    if (query !== undefined && !/\b(what|which|repeat|tell|show)\b.*\b(question|ask|asked|previous|earlier|before|last time)\b|\b(last|previous|earlier)\s+(question|ask|prompt)\b/i.test(query)) {
+      return {}
+    }
     const recent = activityLog
       .list()
       .filter((entry) => entry.kind === 'ask' && typeof entry.heard === 'string' && entry.heard.trim().length > 0)
@@ -887,6 +890,11 @@ function startWiser(): void {
     /** The server is told a capture is coming before any part of it is sent, or it would drop this as the last one's. */
     uploadAfter: Promise<unknown>
   ): Promise<{ map: ScreenMap; display: DisplayBounds } | null> => {
+    if (process.platform === 'win32') {
+      await uploadAfter.catch(() => undefined)
+      await uploadScreenMap(wiserDeviceId, { items: [], text: '' }).catch(() => undefined)
+      return null
+    }
     const startedAt = Date.now()
     const [anchor, capture] = await Promise.all([anchorTaken.catch(() => null), captureTaken.catch(() => null)])
     if (!capture) return null
@@ -1293,7 +1301,6 @@ function startWiser(): void {
       scrapCount: scrapStore.count(),
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
-      ...recentQuestionsForQuestion(),
       ...walkthroughForQuestion(),
       ...tutorModeForQuestion(),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
@@ -2530,7 +2537,7 @@ function startWiser(): void {
       scrapCount: scrapStore.count(),
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
-      ...recentQuestionsForQuestion(),
+      ...recentQuestionsForQuestion(text),
       ...tutorModeForQuestion(),
       ...(studySnippets.length ? { studySnippets } : {}),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
@@ -2906,7 +2913,6 @@ function startWiser(): void {
       scrapCount: scrapStore.count(),
       dictations: dictationsForQuestion(),
       ...conversationCountForQuestion(),
-      ...recentQuestionsForQuestion(),
       ...walkthroughForQuestion(),
       ...tutorModeForQuestion(),
       ...(studyVaultIndex.length ? { studyVaultIndex } : {})
@@ -3052,7 +3058,7 @@ function startWiser(): void {
         scrapCount: scrapStore.count(),
         dictations: dictationsForQuestion(),
         ...conversationCountForQuestion(),
-        ...recentQuestionsForQuestion(),
+        ...recentQuestionsForQuestion(question),
         ...walkthroughForQuestion(),
         ...tutorModeForQuestion(),
         ...(studySnippets.length ? { studySnippets } : {}),

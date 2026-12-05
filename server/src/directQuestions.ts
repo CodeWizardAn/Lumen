@@ -440,6 +440,10 @@ export async function answerDirectQuestion(
     earlierTurns.length && !carriesOnByItself
       ? judgeTopic(env, earlierTurns, question, typed?.followUpCard ? cardTitleOf(typed.followUpCard) : rememberedCard ? (rememberedCard as { title?: string }).title ?? null : null).catch(() => null)
       : Promise.resolve(null)
+  const quickTopic = earlierTurns.length && !carriesOnByItself
+    ? await Promise.race([topicJudged, new Promise<null>((resolve) => setTimeout(() => resolve(null), 350))])
+    : null
+  const activeEarlierTurns = quickTopic === 'new' ? [] : earlierTurns.slice(-4)
   const lookedBack = typed?.hub || typed?.part || typed?.walkthrough || typed?.plan ? null : parseLookBack((json as { lookBack?: unknown } | null)?.lookBack)
   if (lookedBack) console.log(`direct: looked back: ${lookedBack.conversations.length} past conversations, ${lookedBack.dictations.length} dictations`)
   const followUpCard = typed?.followUpCard ?? (rememberedCard ? JSON.stringify(withoutDrawing(rememberedCard)).slice(0, MAX_FOLLOW_UP_CARD_LENGTH) : null)
@@ -483,7 +487,14 @@ export async function answerDirectQuestion(
       // What the app found in their older history for these words (src/shared/lookBack.ts): rarely anything.
       ...(lookedBack ? [{ role: 'system', content: lookBackPrompt(lookedBack, Date.now()) }] : []),
       // A Hub chat carries the conversation it continues; the spoken one kept here is another.
-      ...(hub ? hub.history.map((turn) => ({ role: turn.role, content: turn.text })) : earlierTurns.map((turn) => ({ role: turn.role, content: turn.text }))),
+      ...(hub
+        ? hub.history.map((turn) => ({ role: turn.role, content: turn.text }))
+        : activeEarlierTurns.length
+          ? [
+              ...activeEarlierTurns.map((turn) => ({ role: turn.role, content: turn.text })),
+              { role: 'system' as const, content: 'Answer ONLY the user\'s latest message below. Only use the earlier turns above if the latest message is clearly a follow-up to them; otherwise ignore them completely.' }
+            ]
+          : []),
       { role: 'user', content: question }
     ]
   }
