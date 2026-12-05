@@ -121,6 +121,14 @@ let isStudyBusy = false
 let selectedStudyFolderDate: string | null = null
 let quizInsights: QuizInsightsSnapshot = { recentAttempts: [], topics: [], weakConcepts: [] }
 
+interface ActiveQuizTurn {
+  prompt: string
+  userAnswer: string
+  isCorrect: boolean
+  correctAnswer: string
+  explanation: string
+}
+
 interface ActiveQuizSession {
   materialId: string
   materialTitle: string
@@ -132,7 +140,8 @@ interface ActiveQuizSession {
   currentDifficulty: QuizDifficulty
   peakDifficulty: QuizDifficulty
   answers: StudyQuizAnswerRecord[]
-  lastFeedback: { isCorrect: boolean; explanation: string; nextDifficulty: QuizDifficulty } | null
+  turns: ActiveQuizTurn[]
+  awaitingContinue: boolean
   submitting: boolean
   analysis: StudyQuizGapAnalysis | null
 }
@@ -179,11 +188,12 @@ async function startStudyQuiz(materialId: string, materialTitle: string): Promis
     currentDifficulty: 'easy',
     peakDifficulty: 'easy',
     answers: [],
-    lastFeedback: null,
+    turns: [],
+    awaitingContinue: false,
     submitting: false,
     analysis: null
   }
-  if (hubMode === 'study') renderStudyVault()
+  openChat(null)
   const res = await bridge.generateStudyQuiz(materialId)
   if (!activeQuiz || activeQuiz.materialId !== materialId) return
   activeQuiz.loading = false
@@ -197,7 +207,7 @@ async function startStudyQuiz(materialId: string, materialTitle: string): Promis
       activeQuiz.peakDifficulty = activeQuiz.currentQuestion.difficulty
     }
   }
-  if (hubMode === 'study') renderStudyVault()
+  if (hubMode === 'chat') render()
 }
 /** `chat`: one conversation open as a chat (chatThreadId), to carry on from the Hub. */
 let hubMode: 'scraps' | 'study' | 'activity' | 'chat' = 'activity'
@@ -2261,196 +2271,6 @@ function renderStudyVault(): void {
     wrap.append(text('p', `study-status ${studyStatus.kind === 'error' ? 'is-error' : ''}`, studyStatus.text))
   }
 
-  // 2b. Adaptive Quiz & Knowledge-Gap Runner (auto-started on upload or via Quiz button)
-  if (activeQuiz) {
-    const qBox = element('section', 'study-quiz-card')
-    const qHead = element('div', 'study-quiz-card__head')
-    const diffBadge = text('span', `study-quiz-badge study-quiz-badge--${activeQuiz.currentDifficulty}`, activeQuiz.currentDifficulty.toUpperCase())
-    const closeQuiz = element('button', 'button-pill')
-    closeQuiz.type = 'button'
-    closeQuiz.textContent = 'Close'
-    closeQuiz.addEventListener('click', () => {
-      activeQuiz = null
-      renderStudyVault()
-    })
-    qHead.append(
-      text('h3', 'study-quiz-card__title', `Adaptive Quiz · ${activeQuiz.materialTitle}`),
-      diffBadge,
-      closeQuiz
-    )
-    qBox.append(qHead)
-
-    if (activeQuiz.loading) {
-      qBox.append(text('p', 'study-quiz-card__sub', 'Generating adaptive questions from your notes (starting Easy)…'))
-    } else if (activeQuiz.error) {
-      qBox.append(text('p', 'study-status is-error', activeQuiz.error))
-    } else if (activeQuiz.analysis) {
-      const a = activeQuiz.analysis
-      qBox.append(
-        text('p', 'study-quiz-card__score', `Score: ${a.score}/${a.total} · Peak Difficulty: ${a.peakDifficulty.toUpperCase()}`),
-        text('p', 'study-quiz-card__summary', a.gapSummary)
-      )
-      if (a.weakConcepts.length) {
-        const weakRow = element('div', 'study-gap-pills')
-        weakRow.append(text('strong', '', 'Weak concepts: '))
-        a.weakConcepts.forEach((c) => weakRow.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
-        qBox.append(weakRow)
-      }
-      if (a.missingPrerequisites.length) {
-        const preRow = element('div', 'study-gap-pills')
-        preRow.append(text('strong', '', 'Missing prerequisites: '))
-        a.missingPrerequisites.forEach((p) => preRow.append(text('span', 'study-gap-pill study-gap-pill--prereq', p)))
-        qBox.append(preRow)
-      }
-      if (a.revisionRecommendations.length) {
-        const recList = element('ul', 'study-gap-recs')
-        a.revisionRecommendations.forEach((r) => {
-          const li = document.createElement('li')
-          li.textContent = r
-          recList.append(li)
-        })
-        qBox.append(recList)
-      }
-      const actionsRow = element('div', 'study-quiz-card__actions')
-      const reviewChatBtn = element('button', 'button-pill button-pill--primary')
-      reviewChatBtn.type = 'button'
-      reviewChatBtn.textContent = 'Review gaps in Chat'
-      reviewChatBtn.addEventListener('click', () => {
-        openChat(null)
-        chatInput.value = `Using "${a.materialTitle}", help me close my gaps in: ${a.weakConcepts.join(', ') || a.gapSummary}`
-        fitChatInput()
-        chatInput.focus()
-      })
-      const retakeBtn = element('button', 'button-pill')
-      retakeBtn.type = 'button'
-      retakeBtn.textContent = 'Retake Quiz'
-      retakeBtn.addEventListener('click', () => void startStudyQuiz(a.materialId, a.materialTitle))
-      actionsRow.append(reviewChatBtn, retakeBtn)
-      qBox.append(actionsRow)
-    } else if (activeQuiz.submitting) {
-      qBox.append(text('p', 'study-quiz-card__sub', 'Analyzing quiz performance and diagnosing knowledge gaps…'))
-    } else if (activeQuiz.currentQuestion) {
-      const q = activeQuiz.currentQuestion
-      const stepNum = activeQuiz.answers.length + (activeQuiz.lastFeedback ? 0 : 1)
-      const maxSteps = Math.min(4, activeQuiz.pool.length)
-      qBox.append(
-        text('span', 'study-quiz-card__step', `Question ${stepNum} of ${maxSteps} · Concept: ${q.concept}`),
-        text('p', 'study-quiz-card__prompt', q.prompt)
-      )
-
-      const recordAnswer = (userAnswer: string, isCorrect: boolean): void => {
-        if (!activeQuiz || !activeQuiz.currentQuestion || activeQuiz.lastFeedback) return
-        const cur = activeQuiz.currentQuestion
-        activeQuiz.usedIds.add(cur.id)
-        activeQuiz.answers.push({
-          questionId: cur.id,
-          difficulty: cur.difficulty,
-          kind: cur.kind,
-          prompt: cur.prompt,
-          concept: cur.concept,
-          ...(cur.prerequisite ? { prerequisite: cur.prerequisite } : {}),
-          correctAnswer: cur.correctAnswer,
-          userAnswer,
-          isCorrect
-        })
-        const nextDiff = stepDifficulty(activeQuiz.currentDifficulty, isCorrect)
-        activeQuiz.currentDifficulty = nextDiff
-        if (DIFFICULTY_RANK[nextDiff] > DIFFICULTY_RANK[activeQuiz.peakDifficulty]) {
-          activeQuiz.peakDifficulty = nextDiff
-        }
-        activeQuiz.lastFeedback = {
-          isCorrect,
-          explanation: cur.explanation || `Answer: ${cur.correctAnswer}`,
-          nextDifficulty: nextDiff
-        }
-        renderStudyVault()
-      }
-
-      if (!activeQuiz.lastFeedback) {
-        if (q.kind === 'mcq' && q.options?.length) {
-          const opts = element('div', 'study-quiz-options')
-          q.options.forEach((opt) => {
-            const btn = element('button', 'study-quiz-option')
-            btn.type = 'button'
-            btn.textContent = opt
-            btn.addEventListener('click', () => {
-              const ok = opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()
-              recordAnswer(opt, ok)
-            })
-            opts.append(btn)
-          })
-          qBox.append(opts)
-        } else {
-          const shortForm = element('form', 'study-quiz-short')
-          const input = document.createElement('input')
-          input.type = 'text'
-          input.className = 'study-url-form__input'
-          input.placeholder = 'Type your concise answer…'
-          const submitBtn = element('button', 'button-pill button-pill--primary')
-          submitBtn.type = 'submit'
-          submitBtn.textContent = 'Check answer'
-          shortForm.addEventListener('submit', (e) => {
-            e.preventDefault()
-            const val = input.value.trim()
-            if (!val) return
-            recordAnswer(val, evaluateShortAnswer(val, q.correctAnswer))
-          })
-          shortForm.append(input, submitBtn)
-          qBox.append(shortForm)
-        }
-      } else {
-        const fb = activeQuiz.lastFeedback
-        const fbBox = element('div', `study-quiz-feedback ${fb.isCorrect ? 'is-correct' : 'is-wrong'}`)
-        fbBox.append(
-          text(
-            'strong',
-            '',
-            fb.isCorrect
-              ? `Correct! Difficulty adapted → ${fb.nextDifficulty.toUpperCase()}`
-              : `Not quite — Difficulty adapted → ${fb.nextDifficulty.toUpperCase()}`
-          ),
-          text('p', '', fb.explanation)
-        )
-        const isLast = activeQuiz.answers.length >= maxSteps
-        const nextBtn = element('button', 'button-pill button-pill--primary')
-        nextBtn.type = 'button'
-        nextBtn.textContent = isLast ? 'Finish & Analyze Gaps' : 'Next Question'
-        nextBtn.addEventListener('click', () => {
-          if (!activeQuiz) return
-          if (isLast) {
-            activeQuiz.submitting = true
-            activeQuiz.lastFeedback = null
-            renderStudyVault()
-            void bridge
-              .submitStudyQuiz({
-                materialId: activeQuiz.materialId,
-                materialTitle: activeQuiz.materialTitle,
-                answers: activeQuiz.answers,
-                peakDifficulty: activeQuiz.peakDifficulty
-              })
-              .then(async (analysis) => {
-                if (activeQuiz) {
-                  activeQuiz.submitting = false
-                  activeQuiz.analysis = analysis
-                }
-                quizInsights = await bridge.listQuizInsights()
-                renderStudyVault()
-              })
-          } else {
-            const nextQ = pickNextAdaptiveQuestion(activeQuiz.pool, activeQuiz.usedIds, activeQuiz.currentDifficulty)
-            activeQuiz.currentQuestion = nextQ
-            if (nextQ) activeQuiz.currentDifficulty = nextQ.difficulty
-            activeQuiz.lastFeedback = null
-            renderStudyVault()
-          }
-        })
-        fbBox.append(nextBtn)
-        qBox.append(fbBox)
-      }
-    }
-    wrap.append(qBox)
-  }
-
   // 3. Ingested Knowledge Base Materials List
   const q = query.trim().toLowerCase()
   const visible = q
@@ -2609,7 +2429,7 @@ function renderStudyVault(): void {
       const item = element('div', 'study-gap-card')
       item.append(
         text('strong', 'study-gap-card__topic', t.topic),
-        text('span', 'study-gap-card__stats', `${t.accuracy}% mastery · ${t.attempts} questions · Level: ${t.currentDifficulty.toUpperCase()}`)
+        text('span', 'study-gap-card__stats', `${t.accuracy}% mastery · ${t.attempts} questions`)
       )
       if (t.weakConcepts.length) {
         const pills = element('div', 'study-gap-pills')
@@ -2698,6 +2518,7 @@ chatComposer.addEventListener('submit', (event) => {
 
 function openChat(threadId: string | null): void {
   const isSwitchingPage = hubMode === 'scraps' || hubMode === 'study' || filter !== 'ask'
+  if (threadId !== null) activeQuiz = null
   hubMode = 'chat'
   filter = 'ask'
   chatThreadId = threadId
@@ -2798,15 +2619,30 @@ function conversationPane(thread: ActivityEntry[]): HTMLElement {
   const pane = element('section', 'convos__pane')
   const head = element('header', 'convo-head')
   const titles = element('div', 'convo-head__text')
+  const isQuizMode = Boolean(activeQuiz && thread.length === 0)
   titles.append(
-    text('h2', 'convo-head__title', thread.length ? conversationTitle(thread) : 'New chat'),
+    text('h2', 'convo-head__title', isQuizMode ? activeQuiz!.materialTitle : thread.length ? conversationTitle(thread) : 'New chat'),
     text(
       'p',
       'convo-head__note',
-      thread.length ? 'Carry on where you left off. Wiser remembers this conversation, but cannot see your screen in here.' : 'Ask anything. Wiser remembers your saves and past conversations, but cannot see your screen in here.'
+      isQuizMode
+        ? 'Quick check from your uploaded notes. Answer below — we’ll walk through any gaps together.'
+        : thread.length
+          ? 'Carry on where you left off. Wiser remembers this conversation, but cannot see your screen in here.'
+          : 'Ask anything. Wiser remembers your saves and past conversations, but cannot see your screen in here.'
     )
   )
   head.append(titles)
+  if (isQuizMode) {
+    const exitQuiz = element('button', 'button-pill')
+    exitQuiz.type = 'button'
+    exitQuiz.textContent = 'End quiz'
+    exitQuiz.addEventListener('click', () => {
+      activeQuiz = null
+      render()
+    })
+    head.append(exitQuiz)
+  }
   if (thread.length) {
     head.append(
       iconButton('copy', 'Copy conversation', (button) => copy(threadText(thread), button)),
@@ -2834,9 +2670,205 @@ function conversationPane(thread: ActivityEntry[]): HTMLElement {
     messages.append(chatBubble('wiser', typing))
   }
   if (chatError) messages.append(chatWords(chatError, 'chat-error'))
+  // Active Adaptive Quiz rendered directly in the Chat stream
+  if (isQuizMode && activeQuiz) {
+    const quiz = activeQuiz
+    const maxSteps = Math.min(4, quiz.pool.length || 4)
+    const encouragements = ['Nice work! Spot on.', 'Great job — that’s right!', 'Exactly right! Keep going.', 'Well done!']
+
+    const finishQuizAndAnalyze = (): void => {
+      if (!activeQuiz) return
+      activeQuiz.submitting = true
+      activeQuiz.awaitingContinue = false
+      render()
+      void bridge
+        .submitStudyQuiz({
+          materialId: activeQuiz.materialId,
+          materialTitle: activeQuiz.materialTitle,
+          answers: activeQuiz.answers,
+          peakDifficulty: activeQuiz.peakDifficulty
+        })
+        .then(async (analysis) => {
+          if (activeQuiz) {
+            activeQuiz.submitting = false
+            activeQuiz.analysis = analysis
+          }
+          quizInsights = await bridge.listQuizInsights()
+          render()
+        })
+    }
+
+    const advanceToNextQuestion = (): void => {
+      if (!activeQuiz) return
+      if (activeQuiz.answers.length >= maxSteps) {
+        finishQuizAndAnalyze()
+        return
+      }
+      const nextQ = pickNextAdaptiveQuestion(activeQuiz.pool, activeQuiz.usedIds, activeQuiz.currentDifficulty)
+      if (!nextQ) {
+        finishQuizAndAnalyze()
+        return
+      }
+      activeQuiz.currentQuestion = nextQ
+      activeQuiz.currentDifficulty = nextQ.difficulty
+      activeQuiz.awaitingContinue = false
+      render()
+    }
+
+    const submitQuizAnswer = (userAnswer: string, isCorrect: boolean): void => {
+      if (!activeQuiz || !activeQuiz.currentQuestion || activeQuiz.awaitingContinue) return
+      const cur = activeQuiz.currentQuestion
+      activeQuiz.usedIds.add(cur.id)
+      activeQuiz.answers.push({
+        questionId: cur.id,
+        difficulty: cur.difficulty,
+        kind: cur.kind,
+        prompt: cur.prompt,
+        concept: cur.concept,
+        ...(cur.prerequisite ? { prerequisite: cur.prerequisite } : {}),
+        correctAnswer: cur.correctAnswer,
+        userAnswer,
+        isCorrect
+      })
+      activeQuiz.turns.push({
+        prompt: cur.prompt,
+        userAnswer,
+        isCorrect,
+        correctAnswer: cur.correctAnswer,
+        explanation: cur.explanation || ''
+      })
+      const nextDiff = stepDifficulty(activeQuiz.currentDifficulty, isCorrect)
+      activeQuiz.currentDifficulty = nextDiff
+      if (DIFFICULTY_RANK[nextDiff] > DIFFICULTY_RANK[activeQuiz.peakDifficulty]) {
+        activeQuiz.peakDifficulty = nextDiff
+      }
+      if (isCorrect) {
+        // Encourage and move straight to the next question
+        advanceToNextQuestion()
+      } else {
+        // Pause briefly on wrong answer so the student can read the PDF explanation
+        activeQuiz.awaitingContinue = true
+        render()
+      }
+    }
+
+    // Render completed quiz turns as natural chat messages
+    quiz.turns.forEach((turn, idx) => {
+      messages.append(chatBubble('wiser', chatWords(turn.prompt)))
+      messages.append(chatBubble('you', chatWords(turn.userAnswer)))
+      if (turn.isCorrect) {
+        messages.append(chatBubble('wiser', chatWords(encouragements[idx % encouragements.length]!)))
+      } else {
+        const nodes: Node[] = [
+          chatWords(`Not quite — the correct answer is: ${turn.correctAnswer}.`),
+          ...(turn.explanation ? [chatWords(turn.explanation, 'chat-msg__text study-quiz-explain')] : [])
+        ]
+        if (quiz.awaitingContinue && idx === quiz.turns.length - 1) {
+          const contBtn = element('button', 'button-pill button-pill--primary study-quiz-next')
+          contBtn.type = 'button'
+          contBtn.textContent = quiz.answers.length >= maxSteps ? 'See summary' : 'Next question'
+          contBtn.addEventListener('click', advanceToNextQuestion)
+          nodes.push(contBtn)
+        }
+        messages.append(chatBubble('wiser', ...nodes))
+      }
+    })
+
+    if (quiz.loading) {
+      const typing = element('span', 'chat-typing')
+      typing.setAttribute('aria-label', 'Preparing quiz')
+      typing.append(element('i', ''), element('i', ''), element('i', ''))
+      messages.append(chatBubble('wiser', chatWords('Reading your notes and preparing a quick quiz…'), typing))
+    } else if (quiz.error) {
+      messages.append(chatWords(quiz.error, 'chat-error'))
+    } else if (quiz.submitting) {
+      const typing = element('span', 'chat-typing')
+      typing.append(element('i', ''), element('i', ''), element('i', ''))
+      messages.append(chatBubble('wiser', chatWords('Putting together your review summary…'), typing))
+    } else if (quiz.analysis) {
+      const a = quiz.analysis
+      const summaryNodes: Node[] = [
+        chatWords(`You scored ${a.score} out of ${a.total}. ${a.gapSummary}`)
+      ]
+      if (a.weakConcepts.length) {
+        const weakRow = element('div', 'study-gap-pills')
+        weakRow.append(text('strong', '', 'Topics to revisit: '))
+        a.weakConcepts.forEach((c) => weakRow.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+        summaryNodes.push(weakRow)
+      }
+      if (a.missingPrerequisites.length) {
+        const preRow = element('div', 'study-gap-pills')
+        preRow.append(text('strong', '', 'Helpful prerequisites: '))
+        a.missingPrerequisites.forEach((p) => preRow.append(text('span', 'study-gap-pill study-gap-pill--prereq', p)))
+        summaryNodes.push(preRow)
+      }
+      if (a.revisionRecommendations.length) {
+        const recList = element('ul', 'study-gap-recs')
+        a.revisionRecommendations.forEach((r) => {
+          const li = document.createElement('li')
+          li.textContent = r
+          recList.append(li)
+        })
+        summaryNodes.push(recList)
+      }
+      const actionsRow = element('div', 'study-quiz-card__actions')
+      const askBtn = element('button', 'button-pill button-pill--primary')
+      askBtn.type = 'button'
+      askBtn.textContent = 'Explain weak topics'
+      askBtn.addEventListener('click', () => {
+        const prompt = `Using "${a.materialTitle}", explain these topics simply with examples: ${a.weakConcepts.join(', ') || a.gapSummary}`
+        activeQuiz = null
+        chatInput.value = prompt
+        void sendChat()
+      })
+      const retakeBtn = element('button', 'button-pill')
+      retakeBtn.type = 'button'
+      retakeBtn.textContent = 'Try another quiz'
+      retakeBtn.addEventListener('click', () => void startStudyQuiz(a.materialId, a.materialTitle))
+      actionsRow.append(askBtn, retakeBtn)
+      summaryNodes.push(actionsRow)
+      messages.append(chatBubble('wiser', ...summaryNodes))
+    } else if (!quiz.awaitingContinue && quiz.currentQuestion) {
+      const q = quiz.currentQuestion
+      const qNodes: Node[] = [chatWords(q.prompt)]
+      if (q.kind === 'mcq' && q.options?.length) {
+        const opts = element('div', 'study-quiz-options')
+        q.options.forEach((opt) => {
+          const btn = element('button', 'study-quiz-option')
+          btn.type = 'button'
+          btn.textContent = opt
+          btn.addEventListener('click', () => {
+            const ok = opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()
+            submitQuizAnswer(opt, ok)
+          })
+          opts.append(btn)
+        })
+        qNodes.push(opts)
+      } else {
+        const shortForm = element('form', 'study-quiz-short')
+        const input = document.createElement('input')
+        input.type = 'text'
+        input.className = 'study-url-form__input'
+        input.placeholder = 'Type your answer…'
+        const submitBtn = element('button', 'button-pill button-pill--primary')
+        submitBtn.type = 'submit'
+        submitBtn.textContent = 'Send'
+        shortForm.addEventListener('submit', (e) => {
+          e.preventDefault()
+          const val = input.value.trim()
+          if (!val) return
+          submitQuizAnswer(val, evaluateShortAnswer(val, q.correctAnswer))
+        })
+        shortForm.append(input, submitBtn)
+        qNodes.push(shortForm)
+      }
+      messages.append(chatBubble('wiser', ...qNodes))
+    }
+  }
+
   // What to try: looking back once there is something to look back on; before that, just asking.
   const hasHistory = snapshot.entries.length > 0 || scrapsSnapshot.scraps.length > 0
-  if (thread.length === 0 && chatPending === null && !chatError) {
+  if (thread.length === 0 && chatPending === null && !chatError && !isQuizMode) {
     messages.append(chatWords(hasHistory ? 'Try “what did we figure out about…” or “explain that picture again”.' : `Ask anything, like “how does a rainbow form?” Hold ${isMac ? '⌃⌥' : 'Ctrl+Alt'} instead when it’s about your screen.`, 'chat-hint'))
   }
   chatSend.disabled = !chatInput.value.trim() || chatPending !== null

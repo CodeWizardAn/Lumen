@@ -4818,6 +4818,7 @@ dialog.scrap-detail-modal::backdrop {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 8px;
+  margin-top: 10px;
 }
 
 .study-quiz-option {
@@ -4825,17 +4826,28 @@ dialog.scrap-detail-modal::backdrop {
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--row);
-  color: var(--text);
+  background: var(--sheet);
+  color: var(--ink);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
 }
 
 .study-quiz-option:hover {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.1);
+  border-color: #7aa7ff;
+  background: rgba(122, 167, 255, 0.14);
+  transform: translateY(-1px);
+}
+
+.study-quiz-explain {
+  margin-top: 6px;
+  color: var(--text-2);
+}
+
+.study-quiz-next {
+  margin-top: 10px;
+  align-self: flex-start;
 }
 
 .study-quiz-short {
