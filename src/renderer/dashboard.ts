@@ -125,7 +125,7 @@ interface StudyWorkspaceState {
   headline: string
   preview: string
   threadId: string | null
-  chatMessages: Array<{ role: 'you' | 'wiser'; text: string }>
+  chatMessages: Array<{ role: 'you' | 'wiser'; text: string; entry?: ActivityEntry }>
   chatPending: string | null
   chatError: string | null
 }
@@ -2243,9 +2243,9 @@ function renderStudyWorkspaceView(ws: StudyWorkspaceState): HTMLElement {
     const statBox = element('div', 'study-ws__mastery')
     statBox.append(text('strong', '', `${topicStat.accuracy}% mastery · ${topicStat.attempts} questions`))
     if (topicStat.weakConcepts.length) {
-      const pills = element('div', 'study-gap-pills')
-      topicStat.weakConcepts.forEach((c) => pills.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
-      statBox.append(pills)
+      const line = element('p', 'study-gap-line')
+      line.append(text('span', '', 'Revisit: '), text('strong', '', topicStat.weakConcepts.join(', ')))
+      statBox.append(line)
     }
     notesPane.append(statBox)
   }
@@ -2369,15 +2369,13 @@ function renderStudyWorkspaceView(ws: StudyWorkspaceState): HTMLElement {
       const a = quiz.analysis
       const summaryNodes: Node[] = [chatWords(`You scored ${a.score} out of ${a.total}. ${a.gapSummary}`)]
       if (a.weakConcepts.length) {
-        const weakRow = element('div', 'study-gap-pills')
-        weakRow.append(text('strong', '', 'Topics to revisit: '))
-        a.weakConcepts.forEach((c) => weakRow.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+        const weakRow = element('p', 'study-gap-line')
+        weakRow.append(text('span', '', 'Topics to revisit: '), text('strong', '', a.weakConcepts.join(', ')))
         summaryNodes.push(weakRow)
       }
       if (a.missingPrerequisites.length) {
-        const preRow = element('div', 'study-gap-pills')
-        preRow.append(text('strong', '', 'Helpful prerequisites: '))
-        a.missingPrerequisites.forEach((p) => preRow.append(text('span', 'study-gap-pill study-gap-pill--prereq', p)))
+        const preRow = element('p', 'study-gap-line')
+        preRow.append(text('span', '', 'Helpful prerequisites: '), text('strong', '', a.missingPrerequisites.join(', ')))
         summaryNodes.push(preRow)
       }
       if (a.revisionRecommendations.length) {
@@ -2433,7 +2431,16 @@ function renderStudyWorkspaceView(ws: StudyWorkspaceState): HTMLElement {
     stream.append(chatWords(`Ask any question about "${ws.materialTitle}" below, or click Start Quiz above.`, 'chat-hint'))
   }
   for (const msg of ws.chatMessages) {
-    stream.append(chatBubble(msg.role, chatWords(msg.text)))
+    if (msg.role === 'wiser' && msg.entry) {
+      const nodes: Node[] = []
+      if (msg.entry.said) nodes.push(chatWords(msg.entry.said))
+      ;(msg.entry.cards ?? []).forEach((_, idx) => openCards.add(`${msg.entry!.id}:${idx}`))
+      nodes.push(...askExtras(msg.entry))
+      if (nodes.length === 0) nodes.push(chatWords(msg.text))
+      stream.append(chatBubble('wiser', ...nodes))
+    } else {
+      stream.append(chatBubble(msg.role, chatWords(msg.text)))
+    }
   }
   if (ws.chatPending) {
     stream.append(chatBubble('you', chatWords(ws.chatPending)))
@@ -2473,8 +2480,9 @@ function renderStudyWorkspaceView(ws: StudyWorkspaceState): HTMLElement {
           .filter((entry) => entry.kind === 'ask' && threadOf(entry) === ws.threadId)
           .sort((a, b) => a.at - b.at)
           .at(-1)
-        const reply = matching?.said || latest?.said || 'Answered.'
-        ws.chatMessages.push({ role: 'wiser', text: reply })
+        const targetEntry = matching ?? latest
+        const reply = targetEntry?.said || 'Answered.'
+        ws.chatMessages.push({ role: 'wiser', text: reply, ...(targetEntry ? { entry: targetEntry } : {}) })
       } else {
         ws.chatError = res.message
       }
@@ -2762,9 +2770,9 @@ function renderStudyVault(): void {
         text('span', 'study-gap-card__stats', `${t.accuracy}% mastery · ${t.attempts} questions`)
       )
       if (t.weakConcepts.length) {
-        const pills = element('div', 'study-gap-pills')
-        t.weakConcepts.slice(0, 3).forEach((c) => pills.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
-        item.append(pills)
+        const line = element('p', 'study-gap-line')
+        line.append(text('span', '', 'Revisit: '), text('strong', '', t.weakConcepts.slice(0, 3).join(', ')))
+        item.append(line)
       }
       topicGrid.append(item)
     })
@@ -3109,15 +3117,13 @@ function conversationPane(thread: ActivityEntry[]): HTMLElement {
         chatWords(`You scored ${a.score} out of ${a.total}. ${a.gapSummary}`)
       ]
       if (a.weakConcepts.length) {
-        const weakRow = element('div', 'study-gap-pills')
-        weakRow.append(text('strong', '', 'Topics to revisit: '))
-        a.weakConcepts.forEach((c) => weakRow.append(text('span', 'study-gap-pill study-gap-pill--weak', c)))
+        const weakRow = element('p', 'study-gap-line')
+        weakRow.append(text('span', '', 'Topics to revisit: '), text('strong', '', a.weakConcepts.join(', ')))
         summaryNodes.push(weakRow)
       }
       if (a.missingPrerequisites.length) {
-        const preRow = element('div', 'study-gap-pills')
-        preRow.append(text('strong', '', 'Helpful prerequisites: '))
-        a.missingPrerequisites.forEach((p) => preRow.append(text('span', 'study-gap-pill study-gap-pill--prereq', p)))
+        const preRow = element('p', 'study-gap-line')
+        preRow.append(text('span', '', 'Helpful prerequisites: '), text('strong', '', a.missingPrerequisites.join(', ')))
         summaryNodes.push(preRow)
       }
       if (a.revisionRecommendations.length) {

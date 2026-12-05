@@ -4885,29 +4885,16 @@ dialog.scrap-detail-modal::backdrop {
   flex-wrap: wrap;
 }
 
-.study-gap-pills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
+.study-gap-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
 }
 
-.study-gap-pill {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 550;
-}
-
-.study-gap-pill--weak {
-  background: rgba(239, 68, 68, 0.14);
-  color: #f87171;
-}
-
-.study-gap-pill--prereq {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
+.study-gap-line strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .study-gap-recs {
