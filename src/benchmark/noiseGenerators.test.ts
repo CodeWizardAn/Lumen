@@ -66,10 +66,15 @@ describe('Feature F12: Synthetic Noise Generators & SNR Mixer', () => {
 
       expect(babble.length).toBe(Math.round(duration * DEFAULT_SAMPLE_RATE))
       // Sample values bounded in [-1.0, 1.0]
+      let minVal = Infinity
+      let maxVal = -Infinity
       for (let i = 0; i < babble.length; i++) {
-        expect(babble[i]).toBeGreaterThanOrEqual(-1.0)
-        expect(babble[i]).toBeLessThanOrEqual(1.0)
+        const s = babble[i]!
+        if (s < minVal) minVal = s
+        if (s > maxVal) maxVal = s
       }
+      expect(minVal).toBeGreaterThanOrEqual(-1.0)
+      expect(maxVal).toBeLessThanOrEqual(1.0)
 
       // Calibrated RMS within [-24, -16] dBFS
       const dbfs = calculateDbfs(babble)

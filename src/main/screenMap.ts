@@ -201,6 +201,9 @@ function overlapOfSmaller(a: ScreenTextBox, b: ScreenTextBox): number {
 function readingOrder<T extends ScreenMapCandidate>(items: readonly T[]): T[] {
   const middle = (item: T): number => item.box.y + item.box.height / 2
   return [...items].sort((a, b) => {
+    if (overlapOfSmaller(a.box, b.box) >= SAME_PLACE_OVERLAP) {
+      return a.box.y - b.box.y || a.box.x - b.box.x
+    }
     const rows = middle(a) - middle(b)
     return Math.abs(rows) <= ROW_TOLERANCE ? a.box.x - b.box.x : rows
   })
