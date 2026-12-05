@@ -4449,22 +4449,43 @@ dialog.scrap-detail-modal::backdrop {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 26px 20px;
-  border-radius: 18px;
-  border: 1.5px dashed var(--line-strong, rgba(128, 138, 160, 0.35));
-  background: var(--row);
+  gap: 8px;
+  padding: 24px 20px;
+  border-radius: 20px;
+  border: 1.5px dashed rgba(122, 167, 255, 0.32);
+  background: linear-gradient(160deg, rgba(122, 167, 255, 0.08), rgba(99, 102, 241, 0.04));
+  backdrop-filter: blur(10px);
   text-align: center;
-  transition: border-color 150ms ease, background 150ms ease;
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.study-dropzone:hover {
+  border-color: rgba(122, 167, 255, 0.58);
+  background: linear-gradient(160deg, rgba(122, 167, 255, 0.12), rgba(99, 102, 241, 0.07));
 }
 
 .study-dropzone.is-dragover {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
+  border-color: #7aa7ff;
+  background: rgba(122, 167, 255, 0.16);
+  transform: scale(1.01);
+  box-shadow: 0 12px 30px rgba(99, 102, 241, 0.18);
+}
+
+.study-dropzone__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(122, 167, 255, 0.16);
+  color: #7aa7ff;
+  margin-bottom: 2px;
 }
 
 .study-dropzone__title {
-  font-size: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -4474,7 +4495,28 @@ dialog.scrap-detail-modal::backdrop {
 }
 
 .study-dropzone__btn {
-  margin-top: 8px;
+  margin-top: 6px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6366f1, #7aa7ff);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
+  transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+
+.study-dropzone__btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.36);
+}
+
+.study-dropzone__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .study-url-form {

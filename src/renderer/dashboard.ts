@@ -2530,9 +2530,12 @@ function renderStudyVault(): void {
   fileInput.multiple = true
   fileInput.hidden = true
 
-  const dropTitle = text('strong', 'study-dropzone__title', 'Drop PDFs, slides (.pptx), notes (.md/.txt), or handwritten note images here')
-  const dropSub = text('span', 'study-dropzone__sub', 'Images are transcribed via Vision OCR; all files are chunked for RAG answers & Tutor Mode')
-  const pickBtn = element('button', 'button-pill button-pill--primary study-dropzone__btn')
+  const dropIcon = element('div', 'study-dropzone__icon')
+  dropIcon.innerHTML =
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>'
+  const dropTitle = text('strong', 'study-dropzone__title', 'Drop PDFs, slides, notes, or handwritten images')
+  const dropSub = text('span', 'study-dropzone__sub', 'Automatically indexed for Q&A and adaptive quizzes')
+  const pickBtn = element('button', 'study-dropzone__btn')
   pickBtn.type = 'button'
   pickBtn.textContent = isStudyBusy ? 'Processing…' : 'Choose files'
   pickBtn.disabled = isStudyBusy
@@ -2585,7 +2588,7 @@ function renderStudyVault(): void {
     dropzone.classList.remove('is-dragover')
     void handleFiles(e.dataTransfer?.files ?? null)
   })
-  dropzone.append(fileInput, dropTitle, dropSub, pickBtn)
+  dropzone.append(fileInput, dropIcon, dropTitle, dropSub, pickBtn)
 
   // 2. One-Click Webpage / YouTube Lecture Ingestion Bar
   const urlForm = element('form', 'study-url-form')
