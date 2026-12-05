@@ -632,7 +632,7 @@ export async function transcribeHeard(
   if (deepgramHeard !== null && isInTheirLanguages(deepgramHeard, setup)) return deepgramHeard
   if (deepgramHeard !== null) console.log(`direct: Deepgram heard ${deepgramHeard.language ?? 'an unnamed language'}, outside the chosen ones; asking Whisper`)
   const whisperHeard = env.GROQ_API_KEY ? await transcribeWithWhisper(audio, audioType, env.GROQ_API_KEY, setup) : null
-  if (whisperHeard !== null) return whisperHeard
+  if (whisperHeard?.text.trim()) return whisperHeard
   const scribeText = env.ELEVENLABS_API_KEY ? await transcribeWithScribe(audio, audioType, env.ELEVENLABS_API_KEY) : null
   return scribeText === null ? null : { text: scribeText, language: null }
 }
