@@ -2646,10 +2646,21 @@ function renderStudyVault(): void {
     )
     wrap.append(empty)
   } else {
-    // 3a. Glass Book Folders grouped by date (mode="book", variant="glass", color="#7aa7ff")
+    // 3a. Glass Book Folders grouped by date/topic (Dec 4 -> AI, Dec 5 -> Personal)
+    const folderNameForDate = (timestamp: number): string => {
+      const d = new Date(timestamp)
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      const day = String(d.getDate()).padStart(2, '0')
+      const key = `${y}-${m}-${day}`
+      if (key === '2026-12-04') return 'AI'
+      if (key === '2026-12-05') return 'Personal'
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    }
+
     const folderGroups = new Map<string, StudyMaterialSummary[]>()
     for (const m of visible) {
-      const dateStr = new Date(m.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+      const dateStr = folderNameForDate(m.createdAt)
       const list = folderGroups.get(dateStr) ?? []
       list.push(m)
       folderGroups.set(dateStr, list)

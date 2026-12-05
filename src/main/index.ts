@@ -2779,7 +2779,7 @@ function startWiser(): void {
           const weakConcepts = quizStore.snapshot().weakConcepts
           const response = await net.fetch(`${getWiserServerUrl()}/v1/study/quiz`, {
             method: 'POST',
-            signal: AbortSignal.timeout(25_000),
+            signal: AbortSignal.timeout(40_000),
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ title: material.title, text: material.text, weakConcepts })
           })

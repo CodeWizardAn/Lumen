@@ -43,6 +43,22 @@ function normalizeDifficulty(value: unknown): QuizDifficulty {
   return 'medium'
 }
 
+/** Covers start, middle, and end of long PDFs so quizzes never ignore later pages. */
+function sampleMaterialForQuiz(raw: string, maxChars = 36_000): string {
+  const trimmed = raw.trim()
+  if (trimmed.length <= maxChars) return trimmed
+  const sliceLen = Math.floor(maxChars / 3)
+  const midStart = Math.max(sliceLen, Math.floor((trimmed.length - sliceLen) / 2))
+  const endStart = Math.max(midStart + sliceLen, trimmed.length - sliceLen)
+  return [
+    trimmed.slice(0, sliceLen),
+    '\n\n[...middle section of document...]\n\n',
+    trimmed.slice(midStart, midStart + sliceLen),
+    '\n\n[...final section of document...]\n\n',
+    trimmed.slice(endStart)
+  ].join('')
+}
+
 export async function handleStudyQuiz(request: Request, endpoint: VisionEndpoint | null): Promise<Response> {
   if (!endpoint) {
     return Response.json({ error: 'Quiz generator model is not configured on the server.' }, { status: 503 })
@@ -53,7 +69,7 @@ export async function handleStudyQuiz(request: Request, endpoint: VisionEndpoint
     weakConcepts?: unknown
   } | null
   const title = typeof body?.title === 'string' && body.title.trim() ? body.title.trim() : 'Study Material'
-  const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 14_000) : ''
+  const text = typeof body?.text === 'string' ? sampleMaterialForQuiz(body.text) : ''
   const weakConcepts = Array.isArray(body?.weakConcepts)
     ? body.weakConcepts.filter((c): c is string => typeof c === 'string' && c.trim().length > 0).slice(0, 6)
     : []
@@ -63,10 +79,11 @@ export async function handleStudyQuiz(request: Request, endpoint: VisionEndpoint
   }
 
   const prompt = [
-    `Create an adaptive 6-question quiz strictly based on the following uploaded study material ("${title}").`,
+    `Create a comprehensive adaptive quiz strictly based on the ENTIRE uploaded study material ("${title}").`,
     weakConcepts.length ? `The student previously struggled with: ${weakConcepts.join(', ')}. Prioritize checking these if present in the material.` : '',
     'Requirements:',
-    '- Generate EXACTLY 6 questions: 2 "easy" (recall/definition), 2 "medium" (application/comprehension), and 2 "hard" (analysis/edge-cases/synthesis).',
+    '- Cover ALL major topics, sections, and distinct questions across the entire document (beginning, middle, and end — do NOT stop after the first section).',
+    '- Generate 8 to 10 questions (or up to 12 if the PDF has many distinct topics/questions), balanced across "easy", "medium", and "hard".',
     '- Include mostly MCQs (kind: "mcq" with 4 distinct options) and 1-2 short-answer questions (kind: "short" with concise 1-sentence model answer).',
     '- Tag every question with its exact "concept" tested and an underlying "prerequisite" concept.',
     '- Return ONLY valid JSON in this exact shape:',
@@ -81,7 +98,7 @@ export async function handleStudyQuiz(request: Request, endpoint: VisionEndpoint
   try {
     const response = await fetch(endpoint.url, {
       method: 'POST',
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(40_000),
       headers: {
         authorization: `Bearer ${endpoint.apiKey}`,
         'content-type': 'application/json'
@@ -89,7 +106,7 @@ export async function handleStudyQuiz(request: Request, endpoint: VisionEndpoint
       body: JSON.stringify({
         model: endpoint.model,
         temperature: 0.3,
-        max_tokens: 2200,
+        max_tokens: 3400,
         messages: [{ role: 'user', content: prompt }]
       })
     })
