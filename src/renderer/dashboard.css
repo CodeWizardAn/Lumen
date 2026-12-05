@@ -4972,10 +4972,22 @@ dialog.scrap-detail-modal::backdrop {
   padding: 22px 24px;
   border-radius: 22px;
   border: 1px solid var(--line);
-  background: var(--sheet);
+  background: #ffffff;
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.05);
   transform-origin: top center;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, box-shadow 220ms ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .study-analysis-card {
+    background: #141724;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  }
+}
+
+:root[data-theme='dark'] .study-analysis-card {
+  background: #141724;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
 .study-analysis-card__head {
