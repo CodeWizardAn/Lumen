@@ -2799,18 +2799,25 @@ function renderQuizAnalysis(): void {
     return
   }
 
-  const wrap = element('div', 'study-analysis-list')
-  for (const a of attempts) {
-    const card = element('article', 'study-analysis-card')
+  const stackWrap = element('div', 'study-scroll-stack')
+  const wrap = element('div', 'study-scroll-stack__inner')
+  const stackCards: HTMLElement[] = []
+
+  attempts.forEach((a, idx) => {
+    const card = element('article', 'study-analysis-card study-scroll-stack__item')
+    card.style.setProperty('--stack-index', String(idx))
+    card.style.top = `${12 + Math.min(idx, 5) * 18}px`
+    card.style.zIndex = String(idx + 1)
+
     const when = new Date(a.completedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     const head = element('header', 'study-analysis-card__head')
     head.append(
-      text('span', 'study-card__date', when),
-      text('strong', 'study-analysis-card__score', `${a.score} / ${a.total} correct`)
+      text('span', 'study-analysis-card__date', when),
+      text('span', 'study-analysis-card__score', `${a.score} / ${a.total} correct`)
     )
     card.append(
       head,
-      text('h3', 'study-card__title', a.materialTitle),
+      text('h3', 'study-analysis-card__title', a.materialTitle),
       text('p', 'study-analysis-card__summary', a.gapSummary)
     )
     if (a.weakConcepts.length) {
@@ -2835,20 +2842,44 @@ function renderQuizAnalysis(): void {
     const mat = studyMaterials.find((m) => m.id === a.materialId || m.title === a.materialTitle)
     if (mat) {
       const actions = element('footer', 'study-quiz-card__actions')
-      const retakeBtn = element('button', 'button-pill button-pill--primary')
+      const retakeBtn = element('button', 'study-analysis-btn study-analysis-btn--primary')
       retakeBtn.type = 'button'
       retakeBtn.textContent = 'Retake Quiz'
       retakeBtn.addEventListener('click', () => openStudyWorkspace(mat, true))
-      const notesBtn = element('button', 'button-pill')
+      const notesBtn = element('button', 'study-analysis-btn')
       notesBtn.type = 'button'
       notesBtn.textContent = 'Discuss Notes'
       notesBtn.addEventListener('click', () => openStudyWorkspace(mat, false))
       actions.append(retakeBtn, notesBtn)
       card.append(actions)
     }
+    stackCards.push(card)
     wrap.append(card)
+  })
+
+  const updateStackTransforms = (): void => {
+    const containerTop = stackWrap.getBoundingClientRect().top
+    stackCards.forEach((card, i) => {
+      const stickyTop = 12 + Math.min(i, 5) * 18
+      const rect = card.getBoundingClientRect()
+      const offsetFromTop = rect.top - containerTop
+      // When pinned and subsequent cards stack over it, gently scale down cards behind
+      let buried = 0
+      for (let j = i + 1; j < stackCards.length; j++) {
+        const nextRect = stackCards[j]!.getBoundingClientRect()
+        if (nextRect.top - containerTop <= stickyTop + 40) buried += 1
+      }
+      const scale = Math.max(0.9, 1 - buried * 0.035)
+      const opacity = Math.max(0.62, 1 - buried * 0.14)
+      card.style.transform = offsetFromTop <= stickyTop + 2 ? `scale(${scale})` : 'scale(1)'
+      card.style.opacity = String(opacity)
+    })
   }
-  listElement.replaceChildren(wrap)
+
+  stackWrap.addEventListener('scroll', () => requestAnimationFrame(updateStackTransforms), { passive: true })
+  stackWrap.append(wrap)
+  listElement.replaceChildren(stackWrap)
+  requestAnimationFrame(updateStackTransforms)
 }
 
 function render(): void {
