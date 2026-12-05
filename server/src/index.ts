@@ -970,6 +970,22 @@ async function answerWithOpenAiCompatibleProvider(
       lastTurnText = turn.text
       spokenAnswer += turn.text
       const calls = toolCalls.takeRoundCalls()
+      if (
+        round === 0 &&
+        calls.length === 0 &&
+        screenshot &&
+        turn.text.trim().length > 0 &&
+        turn.text.trim().length < 180 &&
+        /\b(open|click|press|tap|select|switch|scroll|type|close|go to)\b/i.test(lastQuestionText(chatRequest)) &&
+        /\b(opening|clicking|pressing|switching|scrolling|typing|navigating|going to|i am|i'll|doing)\b/i.test(turn.text)
+      ) {
+        console.log('chat: model promised an action without calling a tool; nudging for tool call')
+        followUpMessages.push(
+          { role: 'assistant', content: turn.text.trim() },
+          { role: 'user', content: 'You spoke your intent without calling any tool. Actually perform the action now by calling click (with the tight box on the screenshot), open_url, switch_tab, or scroll.' }
+        )
+        continue
+      }
       // Nothing to continue after a card alone (or marks or a drawing that brought their words): another turn would only cost time and quota.
       // A picture with no words yet takes one more turn for the explanation, unless it brought them (its `say`, spoken below).
       const endsTheAnswer = (callName: string): boolean =>

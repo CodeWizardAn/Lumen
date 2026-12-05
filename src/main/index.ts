@@ -1818,6 +1818,11 @@ function startWiser(): void {
               showAndKeepCard({ kind: 'reply', title: 'One switch to flip', text: howToTurnItOn(anchor?.bundleId) })
               return false
             }
+            if (process.platform === 'win32') {
+              log(`press-in-page "${action.text}" skipped on Windows; asking model to click by box`)
+              tellOutcome({ ok: false, detail: 'In-page DOM press is unavailable on Windows; use click with the visible bounding box on the screenshot instead.' })
+              return false
+            }
             log(`nothing called "${action.text}" on the page (${pressed.reason})${pressed.nearest?.length ? `; it can see: ${pressed.nearest.slice(0, 6).join(', ')}` : ''}`)
             reportActionFailed(`No "${action.text}" on this page`, 'Nothing on the page is called that, so nothing was pressed.', pressed.nearest ?? [])
             return false
@@ -1837,6 +1842,11 @@ function startWiser(): void {
               log(`pressed "${pressed.label}" (${pressed.role}) in ${anchor?.appName ?? 'the app'}`)
               await confirm()
               return true
+            }
+            if (process.platform === 'win32') {
+              log(`press-control "${action.text}" skipped on Windows; asking model to click by box`)
+              tellOutcome({ ok: false, detail: 'Accessibility control press is unavailable on Windows; use click with the visible bounding box on the screenshot instead.' })
+              return false
             }
             log(`nothing called "${action.text}" in ${anchor?.appName ?? 'the app'} (${pressed.reason})${pressed.nearest.length ? `; it can press: ${pressed.nearest.slice(0, 6).join(', ')}` : ''}`)
             reportActionFailed(
@@ -2468,19 +2478,19 @@ function startWiser(): void {
    */
   const handleLocalQuickCommand = (rawText: string): string | null => {
     const clean = rawText.trim().replace(/[.!?]+$/, '')
-    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:study\s+)?vault$/i.test(clean)) {
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:study\s+)?vault(?:\s+(?:window|page|tab))?$/i.test(clean)) {
       dashboardWindow.showStudyVault()
       return 'Opened Study Vault.'
     }
-    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?scrapbook$/i.test(clean)) {
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?scrapbook(?:\s+(?:window|page|tab))?$/i.test(clean)) {
       dashboardWindow.showScrapbook()
       return 'Opened Scrapbook.'
     }
-    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:wiser\s+)?(?:hub|history)$/i.test(clean)) {
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:(?:wiser\s+)?(?:hub|dashboard|history)|wiser)(?:\s+(?:window|page|tab))?$/i.test(clean)) {
       dashboardWindow.show(false)
       return 'Opened Wiser Hub.'
     }
-    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?settings$/i.test(clean)) {
+    if (/^(?:please\s+)?(?:open|show|go\s+to)\s+(?:the\s+|my\s+)?(?:wiser\s+)?settings(?:\s+(?:window|page|tab))?$/i.test(clean)) {
       dashboardWindow.show(true)
       return 'Opened Settings.'
     }
