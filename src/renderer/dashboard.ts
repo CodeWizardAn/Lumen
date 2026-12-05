@@ -261,7 +261,7 @@ async function startStudyQuiz(materialId: string, materialTitle: string): Promis
   if (hubMode === 'study') renderStudyVault()
 }
 /** `chat`: one conversation open as a chat (chatThreadId), to carry on from the Hub. */
-let hubMode: 'scraps' | 'study' | 'activity' | 'chat' = 'activity'
+let hubMode: 'scraps' | 'study' | 'analysis' | 'activity' | 'chat' = 'activity'
 let scrapFilter: 'all' | ScrapCategory = 'all'
 let dropCategory: 'auto' | ScrapCategory = 'auto'
 let isThreadRefreshing = false
@@ -381,6 +381,7 @@ const GLYPHS = {
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   scrap: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>',
   book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
   play: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>',
@@ -490,6 +491,18 @@ studyButton.addEventListener('click', () => {
   scrollElement.scrollTop = 0
 })
 
+const analysisButton = element('button', 'nav nav--analysis')
+analysisButton.type = 'button'
+analysisButton.innerHTML = SVG(GLYPHS.chart, 16)
+const analysisCount = text('span', 'nav__count', '0')
+analysisButton.append(text('span', 'nav__name', 'Quiz Analysis'), analysisCount)
+analysisButton.addEventListener('click', () => {
+  hubMode = 'analysis'
+  arriving = true
+  render()
+  scrollElement.scrollTop = 0
+})
+
 const activityHeading = text('span', 'nav-section-label', 'Activity')
 
 const navButtons = FILTERS.map(({ id, name, glyph }) => {
@@ -508,7 +521,7 @@ const navButtons = FILTERS.map(({ id, name, glyph }) => {
   })
   return { id, name, button, count }
 })
-navElement.replaceChildren(navIndicator, scrapbookButton, studyButton, activityHeading, ...navButtons.map(({ button }) => button))
+navElement.replaceChildren(navIndicator, scrapbookButton, studyButton, analysisButton, activityHeading, ...navButtons.map(({ button }) => button))
 // When the sidebar opens, the words return one after another in this order (see "The sequence" in dashboard.css).
 activityHeading.style.setProperty('--k', '1')
 navButtons.forEach(({ button }, index) => button.style.setProperty('--k', String(index + 2)))
@@ -561,6 +574,7 @@ function setupSidebarTooltips(): void {
 
   bind(scrapbookButton, () => 'Scrapbook', () => scrapbookCount.textContent || '0')
   bind(studyButton, () => 'Study Vault', () => studyCount.textContent || '0')
+  bind(analysisButton, () => 'Quiz Analysis', () => analysisCount.textContent || '0')
   for (const { button, name, count } of navButtons) {
     bind(button, () => name, () => count.textContent || '0')
   }
@@ -606,6 +620,8 @@ function renderNav(): void {
   scrapbookButton.setAttribute('aria-current', String(hubMode === 'scraps'))
   studyCount.textContent = studyMaterials.length ? String(studyMaterials.length) : ''
   studyButton.setAttribute('aria-current', String(hubMode === 'study'))
+  analysisCount.textContent = quizInsights.recentAttempts.length ? String(quizInsights.recentAttempts.length) : ''
+  analysisButton.setAttribute('aria-current', String(hubMode === 'analysis'))
   for (const { id, button, count } of navButtons) {
     const matching = snapshot.entries.filter((entry) => matchesFilter(entry, id)).length
     count.textContent = matching ? String(matching) : ''
@@ -616,7 +632,9 @@ function renderNav(): void {
       ? scrapbookButton
       : hubMode === 'study'
         ? studyButton
-        : navButtons.find(({ id }) => id === filter)?.button
+        : hubMode === 'analysis'
+          ? analysisButton
+          : navButtons.find(({ id }) => id === filter)?.button
   if (current) {
     navIndicator.style.setProperty('--nav-y', `${current.offsetTop}px`)
     navIndicator.style.setProperty('--nav-h', `${current.offsetHeight}px`)
@@ -631,7 +649,9 @@ function renderNav(): void {
       ? 'Search what you saved'
       : hubMode === 'study'
         ? 'Search uploaded PDFs, slides, notes & lectures'
-        : 'Search questions, dictations or screen actions'
+        : hubMode === 'analysis'
+          ? 'Search quiz history & gaps'
+          : 'Search questions, dictations or screen actions'
   avatarInitial.textContent = (settings.name?.trim()[0] ?? 'W').toUpperCase()
   updateNavTooltips()
   renderShortcuts()
@@ -2238,17 +2258,6 @@ function renderStudyWorkspaceView(ws: StudyWorkspaceState): HTMLElement {
   if (ws.preview && ws.preview !== ws.headline) {
     notesPane.append(text('p', 'study-ws__notes-preview', ws.preview))
   }
-  const topicStat = quizInsights.topics.find((t) => t.topic.toLowerCase() === ws.materialTitle.toLowerCase())
-  if (topicStat) {
-    const statBox = element('div', 'study-ws__mastery')
-    statBox.append(text('strong', '', `${topicStat.accuracy}% mastery · ${topicStat.attempts} questions`))
-    if (topicStat.weakConcepts.length) {
-      const line = element('p', 'study-gap-line')
-      line.append(text('span', '', 'Revisit: '), text('strong', '', topicStat.weakConcepts.join(', ')))
-      statBox.append(line)
-    }
-    notesPane.append(statBox)
-  }
 
   // Right pane: ONLY Quiz + Discussion for this specific PDF
   const chatPane = element('section', 'study-ws__chat')
@@ -2758,28 +2767,84 @@ function renderStudyVault(): void {
     }
   }
 
-  // 4. Persisted Knowledge Gaps & Topic Mastery Summary
-  if (quizInsights.topics.length > 0) {
-    const gaps = element('section', 'study-gaps')
-    gaps.append(text('h3', 'study-gaps__title', 'Knowledge Gaps & Mastery'))
-    const topicGrid = element('div', 'study-gaps__grid')
-    quizInsights.topics.slice(0, 6).forEach((t) => {
-      const item = element('div', 'study-gap-card')
-      item.append(
-        text('strong', 'study-gap-card__topic', t.topic),
-        text('span', 'study-gap-card__stats', `${t.accuracy}% mastery · ${t.attempts} questions`)
+  listElement.replaceChildren(wrap)
+}
+
+function renderQuizAnalysis(): void {
+  pageTitle.textContent = 'Quiz Analysis'
+  pageNote.textContent = 'History and gap analysis of every quiz you have taken.'
+  clearPinboards()
+  sheetElement.classList.remove('is-empty')
+
+  const q = query.trim().toLowerCase()
+  const attempts = q
+    ? quizInsights.recentAttempts.filter(
+        (a) =>
+          a.materialTitle.toLowerCase().includes(q) ||
+          a.gapSummary.toLowerCase().includes(q) ||
+          a.weakConcepts.some((c) => c.toLowerCase().includes(q))
       )
-      if (t.weakConcepts.length) {
-        const line = element('p', 'study-gap-line')
-        line.append(text('span', '', 'Revisit: '), text('strong', '', t.weakConcepts.slice(0, 3).join(', ')))
-        item.append(line)
-      }
-      topicGrid.append(item)
-    })
-    gaps.append(topicGrid)
-    wrap.append(gaps)
+    : quizInsights.recentAttempts
+
+  if (attempts.length === 0) {
+    const empty = element('div', 'study-empty')
+    empty.append(
+      text('h3', '', quizInsights.recentAttempts.length === 0 ? 'No quiz history yet' : 'No matching quiz attempts'),
+      text('p', '', quizInsights.recentAttempts.length === 0 ? 'Take a quiz in Study Vault to see your gap analysis here.' : 'Try another search keyword.')
+    )
+    listElement.replaceChildren(empty)
+    return
   }
 
+  const wrap = element('div', 'study-analysis-list')
+  for (const a of attempts) {
+    const card = element('article', 'study-analysis-card')
+    const when = new Date(a.completedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    const head = element('header', 'study-analysis-card__head')
+    head.append(
+      text('span', 'study-card__date', when),
+      text('strong', 'study-analysis-card__score', `${a.score} / ${a.total} correct`)
+    )
+    card.append(
+      head,
+      text('h3', 'study-card__title', a.materialTitle),
+      text('p', 'study-analysis-card__summary', a.gapSummary)
+    )
+    if (a.weakConcepts.length) {
+      const line = element('p', 'study-gap-line')
+      line.append(text('span', '', 'Topics to revisit: '), text('strong', '', a.weakConcepts.join(', ')))
+      card.append(line)
+    }
+    if (a.missingPrerequisites.length) {
+      const line = element('p', 'study-gap-line')
+      line.append(text('span', '', 'Helpful prerequisites: '), text('strong', '', a.missingPrerequisites.join(', ')))
+      card.append(line)
+    }
+    if (a.revisionRecommendations.length) {
+      const recs = element('ul', 'study-gap-recs')
+      a.revisionRecommendations.forEach((r) => {
+        const li = document.createElement('li')
+        li.textContent = r
+        recs.append(li)
+      })
+      card.append(recs)
+    }
+    const mat = studyMaterials.find((m) => m.id === a.materialId || m.title === a.materialTitle)
+    if (mat) {
+      const actions = element('footer', 'study-quiz-card__actions')
+      const retakeBtn = element('button', 'button-pill button-pill--primary')
+      retakeBtn.type = 'button'
+      retakeBtn.textContent = 'Retake Quiz'
+      retakeBtn.addEventListener('click', () => openStudyWorkspace(mat, true))
+      const notesBtn = element('button', 'button-pill')
+      notesBtn.type = 'button'
+      notesBtn.textContent = 'Discuss Notes'
+      notesBtn.addEventListener('click', () => openStudyWorkspace(mat, false))
+      actions.append(retakeBtn, notesBtn)
+      card.append(actions)
+    }
+    wrap.append(card)
+  }
   listElement.replaceChildren(wrap)
 }
 
@@ -2790,7 +2855,7 @@ function render(): void {
   sheetElement.classList.toggle('is-chat', hubMode === 'chat')
 
   // Conversations is two panes: every conversation by its title on the left, the one picked open on the right.
-  const isConversations = hubMode !== 'scraps' && hubMode !== 'study' && filter === 'ask'
+  const isConversations = hubMode !== 'scraps' && hubMode !== 'study' && hubMode !== 'analysis' && filter === 'ask'
   sheetElement.classList.toggle('is-conversations', isConversations)
   if (isConversations) {
     safely('conversations', renderConversations)
@@ -2802,6 +2867,9 @@ function render(): void {
   } else if (hubMode === 'study') {
     safely('banner', renderBanner)
     safely('study-vault', renderStudyVault)
+  } else if (hubMode === 'analysis') {
+    safely('banner', renderBanner)
+    safely('quiz-analysis', renderQuizAnalysis)
   } else {
     safely('banner', renderBanner)
     safely('list', renderList)

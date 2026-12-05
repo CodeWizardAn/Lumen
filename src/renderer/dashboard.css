@@ -4907,44 +4907,40 @@ dialog.scrap-detail-modal::backdrop {
   gap: 4px;
 }
 
-.study-gaps {
+.study-analysis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.study-analysis-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-top: 6px;
-}
-
-.study-gaps__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.study-gaps__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.study-gap-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  padding: 18px;
+  border-radius: 16px;
   border: 1px solid var(--line);
   background: var(--row);
 }
 
-.study-gap-card__topic {
-  font-size: 13.5px;
+.study-analysis-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.study-analysis-card__score {
+  font-size: 13px;
+  font-weight: 650;
   color: var(--ink);
 }
 
-.study-gap-card__stats {
-  font-size: 12px;
-  color: var(--muted);
+.study-analysis-card__summary {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
 }
 
 /* ---------- Dedicated Study Vault Material Workspace (Notes + Quiz + PDF Chat) ---------- */
