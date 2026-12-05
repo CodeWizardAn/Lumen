@@ -191,8 +191,8 @@ button {
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 38px;
+  gap: 11px;
+  height: 48px;
   padding: 0 8px;
   margin-bottom: 12px;
   overflow: hidden;
@@ -204,48 +204,48 @@ button {
 .brand__mark {
   display: inline-flex;
   align-items: center;
-  gap: 2.5px;
-  height: 18px;
+  gap: 3.5px;
+  height: 26px;
   flex: none;
 }
 
 .brand__mark i {
   display: block;
-  width: 2.5px;
+  width: 3.5px;
   border-radius: 999px;
 }
 
 .brand__mark i:nth-child(1) {
-  height: 7px;
+  height: 10px;
   background: #f97316;
 }
 
 .brand__mark i:nth-child(2) {
-  height: 15px;
+  height: 22px;
   background: #6366f1;
 }
 
 .brand__mark i:nth-child(3) {
-  height: 10px;
+  height: 15px;
   background: #0ea5e9;
 }
 
 .brand__mark i:nth-child(4) {
-  height: 6px;
+  height: 9px;
   background: #10b981;
 }
 
 .brand__name {
   margin: 0;
-  font-size: 17px;
-  font-weight: 650;
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--ink);
   white-space: nowrap;
 }
 
 .shell.is-collapsed .brand {
-  padding-left: 18px;
+  padding-left: 16px;
   cursor: pointer;
 }
 
